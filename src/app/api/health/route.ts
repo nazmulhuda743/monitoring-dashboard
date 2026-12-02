@@ -9,6 +9,10 @@ export async function GET() {
   const d = await getBriefData();
   const fromClickUp = <T extends { id: string }>(xs: T[]) => xs.filter((x) => x.id.startsWith("cu-")).length;
   return Response.json({
+    // Which commit this deployment runs (Vercel system env; "local" elsewhere).
+    version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
+    // true = BRIEF_DEMO is set (sample data); must be false in production.
+    demo: d.demo,
     timeZone: "America/Curacao",
     sources: d.sources,
     clickup: {
