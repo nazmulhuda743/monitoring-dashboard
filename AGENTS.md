@@ -94,6 +94,8 @@ src/server/linkedin/          config · oauth · api (client) · adapt (pure, te
 src/server/store.ts           key-value store: Upstash Redis on Vercel, .data/store.json locally
 src/app/api/linkedin/{connect,callback}/route.ts   one-time OAuth "Allow LinkedIn" flow
 src/app/api/health/route.ts   GET /api/health — integration states + counts (no secrets)
+src/app/api/setup/freshworks  GET — live check of the CRM + Freshchat keys (field/view names,
+                              counts, which endpoints answer; no records) — src/server/freshworks/check.ts
 src/test/                     ClickUp fixtures, fake ClickUp server, test stubs
 src/lib/tones.ts              semantic tones {fg, tint}: red/blue/amber/mint/grey
 src/lib/derive.ts             pure helpers (decisions list, duration formatting)
