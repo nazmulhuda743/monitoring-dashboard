@@ -1,7 +1,7 @@
-import { clients, runwayAxis } from "@/data/brief";
-import type { ClientHealth } from "@/data/types";
+import { runwayAxis } from "@/data/brief";
+import type { Client, ClientHealth } from "@/data/types";
 import { T, type Tone } from "@/lib/tones";
-import { Eyebrow, Pill, PillRow, Section, SectionHeader } from "@/components/ui/primitives";
+import { Eyebrow, NotConnected, Pill, PillRow, Section, SectionHeader } from "@/components/ui/primitives";
 
 const HEALTH: Record<ClientHealth, { label: string; tone: Tone; halo: string }> = {
   risk: { label: "At risk", tone: T.red, halo: "rgba(242,107,94,.16)" },
@@ -15,7 +15,7 @@ const LABEL_ALIGN = { c: "center", r: "right", l: "left" } as const;
 const LABEL_ITEMS = { c: "center", r: "flex-end", l: "flex-start" } as const;
 
 /** Timeline of renewals over the next 60 days; bubble size = contract value. */
-function RenewalRunway() {
+function RenewalRunway({ clients }: { clients: Client[] }) {
   return (
     <div className="glass flex flex-col gap-2 px-6 pt-[22px] pb-[18px]">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -65,19 +65,24 @@ function RenewalRunway() {
   );
 }
 
-export function ClientsSection() {
+export function ClientsSection({ clients, offline }: { clients: Client[]; offline?: string }) {
+  const n = (h: ClientHealth) => clients.filter((c) => c.h === h).length;
+  const total = clients.reduce((k, c) => k + c.valueK, 0);
+  const pills = [
+    { t: `$${total}k renewing`, tone: T.grey },
+    n("risk") && { t: `● ${n("risk")} at risk`, tone: T.red },
+    n("watch") && { t: `● ${n("watch")} watch`, tone: T.amber },
+    n("ok") && { t: `● ${n("ok")} healthy`, tone: T.mint },
+  ].filter(Boolean) as { t: string; tone: Tone }[];
   return (
     <Section id="a-clients">
       <SectionHeader num="04" title="Key clients" meta="CDS accounts renewing in the next 60 days, with early warnings from Freshdesk and ClickUp" />
-      <PillRow
-        pills={[
-          { t: "$705k renewing", tone: T.grey },
-          { t: "● 1 at risk", tone: T.red },
-          { t: "● 2 watch", tone: T.amber },
-          { t: "● 2 healthy", tone: T.mint },
-        ]}
-      />
-      <RenewalRunway />
+      {offline && <NotConnected text={offline} />}
+      {!offline && clients.length === 0 && <p className="m-0 text-[14px] text-muted-2">No renewals in the next 60 days.</p>}
+      {clients.length > 0 && (
+      <>
+      <PillRow pills={pills} />
+      <RenewalRunway clients={clients} />
       <div className="glass px-5 pt-0.5 pb-1">
         {clients.map((c, i) => {
           const h = HEALTH[c.h];
@@ -105,6 +110,8 @@ export function ClientsSection() {
           );
         })}
       </div>
+      </>
+      )}
     </Section>
   );
 }

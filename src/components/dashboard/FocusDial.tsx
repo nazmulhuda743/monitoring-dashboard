@@ -1,9 +1,9 @@
 "use client";
 
-import { schedule } from "@/data/brief";
 import { fmtDuration, fmtHour } from "@/lib/derive";
 import { useBusinessNow } from "@/lib/time";
 import { Eyebrow } from "@/components/ui/primitives";
+import { useBrief } from "./BriefProvider";
 
 /** The dial covers 07:00–19:00 (12 h) as a full circle. */
 const C = 150;
@@ -21,6 +21,9 @@ const KIND_COLOR = { n: "#C9D0D6", focus: "#1FE0A0", flag: "#F5B13D", lunch: "rg
 export function FocusDial() {
   // Always Curaçao time, regardless of the viewer's device time zone.
   const real = useBusinessNow().hours;
+  const { data } = useBrief();
+  const { schedule } = data;
+  const lastEnd = schedule.reduce((m, e) => Math.max(m, e.end), 0);
   const now = Math.min(18.999, Math.max(DAY_START, real));
   const inNow = schedule.find((e) => real >= e.start && real < e.end);
   const next = schedule.find((e) => e.start > real);
@@ -28,7 +31,11 @@ export function FocusDial() {
     ? { label: `Now ${fmtHour(real)} · in`, title: inNow.dialTitle, sub: `ends in ${fmtDuration((inNow.end - real) * 60)}` }
     : next
       ? { label: `Now ${fmtHour(real)} · next`, title: next.dialTitle, sub: `in ${fmtDuration((next.start - real) * 60)}` }
-      : { label: `Now ${fmtHour(real)}`, title: "Evening is free", sub: "last meeting ended 16:30" };
+      : data.offline.calendar
+        ? { label: `Now ${fmtHour(real)}`, title: "Your day", sub: "calendar not connected" }
+        : schedule.length
+          ? { label: `Now ${fmtHour(real)}`, title: "Evening is free", sub: `last meeting ended ${fmtHour(lastEnd)}` }
+          : { label: `Now ${fmtHour(real)}`, title: "No meetings today", sub: "the day is yours" };
 
   const [n1, n2, nd] = [pt(now, R - 30), pt(now, R + 24), pt(now, R)];
 

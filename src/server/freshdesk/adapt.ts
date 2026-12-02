@@ -11,7 +11,7 @@
  * - "Open": any ticket not Resolved (4) or Closed (5).
  * - "Overdue": open tickets past their resolution due time (due_by).
  */
-import type { Check, SupportAgent, SupportTeam } from "@/data/types";
+import type { Check, Need, SupportAgent, SupportTeam } from "@/data/types";
 import { BUSINESS_TZ } from "@/lib/business-time";
 import type { FdAgent, FdTicket } from "./api";
 
@@ -181,6 +181,70 @@ export function summarizeSupport(teams: SupportTeam[]): { lead: string; text: st
   const who = slipping === 0 ? "Nobody is behind." : `${slipping} ${slipping === 1 ? "person is" : "people are"} behind.`;
   return {
     lead,
-    text: Number.isFinite(avg) ? `${avg}% of tickets across both teams were answered within SLA. ${who}` : who,
+    text: Number.isFinite(avg) ? `${avg}% of ${teams.length > 1 ? "tickets across both teams" : `${teams[0].label} tickets`} were answered within SLA. ${who}` : who,
   };
+}
+
+// ---- "What needs you today": tickets that are going wrong ----
+
+/** At most this many tickets go to "needs you"; the rest are in section 07. */
+export const MAX_ESCALATIONS = 3;
+const PRIORITY_URGENT = 4;
+const RED = "#F26B5E";
+const AMBER = "#F5B13D";
+
+/** 90 min → "1h", 3 days → "3d". */
+function ago(durationMs: number): string {
+  const h = durationMs / HOUR;
+  if (h < 1) return `${Math.max(1, Math.round(durationMs / 60_000))} min`;
+  if (h < 48) return `${Math.floor(h)}h`;
+  return `${Math.floor(h / 24)}d`;
+}
+
+type Escalation = { t: FdTicket; kind: "overdue" | "unanswered" | "urgent"; since: number };
+
+/** Open tickets past their resolution or first-reply deadline, or marked urgent. */
+export function pickEscalations(tickets: FdTicket[], now: number): Escalation[] {
+  const out: Escalation[] = [];
+  for (const t of tickets.filter(isOpen)) {
+    const due = ms(t.due_by);
+    const frDue = ms(t.fr_due_by);
+    const replied = Number.isFinite(ms(t.stats?.first_responded_at));
+    if (due < now || t.is_escalated) out.push({ t, kind: "overdue", since: Number.isFinite(due) ? due : ms(t.updated_at) });
+    else if ((!replied && frDue < now) || (!replied && t.fr_escalated)) out.push({ t, kind: "unanswered", since: Number.isFinite(frDue) ? frDue : ms(t.created_at) });
+    else if (t.priority === PRIORITY_URGENT) out.push({ t, kind: "urgent", since: ms(t.created_at) });
+  }
+  const rank = { overdue: 0, unanswered: 1, urgent: 2 };
+  // Worst kind first, then the one that has been wrong the longest.
+  return out.sort((a, b) => rank[a.kind] - rank[b.kind] || a.since - b.since).slice(0, MAX_ESCALATIONS);
+}
+
+export function mapEscalationNeeds(
+  picked: Escalation[],
+  { agents, companies, now, ticketUrl }: { agents: FdAgent[]; companies: Map<number, string>; now: number; ticketUrl: (id: number) => string },
+): Need[] {
+  const agentName = new Map(agents.map((a) => [a.id, a.contact.name]));
+  return picked.map(({ t, kind, since }) => {
+    const company = t.company_id != null ? companies.get(t.company_id) : undefined;
+    const owner = t.responder_id != null ? agentName.get(t.responder_id) : undefined;
+    const late = ago(now - since);
+    const due = kind === "overdue" ? `SLA breached ${late} ago` : kind === "unanswered" ? `No reply · ${late} late` : "Urgent";
+    const what = kind === "overdue" ? "is past its resolution deadline" : kind === "unanswered" ? "has no first reply yet" : "is marked urgent";
+    const label = company ?? `Ticket #${t.id}`;
+    return {
+      id: `fd-${t.id}`,
+      short: company ? `${company}` : `ticket #${t.id}`,
+      energyLabel: label.length > 18 ? `${label.slice(0, 17)}…` : label,
+      source: "Freshdesk · CDS",
+      due,
+      tone: kind === "urgent" ? "amber" : "red",
+      title: company ? `${company}: ${t.subject}` : t.subject,
+      why: `Ticket #${t.id} ${what}. Opened ${ago(now - ms(t.created_at))} ago, ${owner ? `assigned to ${owner}` : "not assigned to anyone"}.`,
+      cta: "Open ticket",
+      url: ticketUrl(t.id),
+      overdue: kind !== "urgent",
+      color: kind === "urgent" ? AMBER : RED,
+      decision: { what: `Handled ticket #${t.id}${company ? ` (${company})` : ""}`, told: owner ? `Told: ${owner}` : "", src: "FRESHDESK" },
+    };
+  });
 }

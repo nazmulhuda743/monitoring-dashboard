@@ -2,7 +2,7 @@ import "server-only";
 
 import { cacheLife, cacheTag } from "next/cache";
 import { mockBrief } from "@/data/brief";
-import type { BriefData, SourceInfo } from "@/data/types";
+import type { BriefData, Check, OfflinePart, SourceInfo } from "@/data/types";
 import { formatBusinessTime } from "@/lib/business-time";
 import { clickUpConfigFromEnv, loadClickUp } from "./clickup";
 import { freshdeskConfigFromEnv, loadFreshdesk } from "./freshdesk";
@@ -12,9 +12,12 @@ import { linkedInConfigFromEnv, loadLinkedIn } from "./linkedin";
 import { getStore } from "./store";
 
 /**
- * The page's data. Each integration replaces its part of the sample brief;
- * anything not connected (or failing) keeps the sample data, so the page
- * always renders.
+ * The page's data. Only real data is shown: every part starts as
+ * "not connected" and each configured integration fills in its own part.
+ * A failing integration shows a "couldn't reach … retrying" note instead.
+ *
+ * BRIEF_DEMO=1 starts from the design's sample data instead (demos and the
+ * pixel comparison with the design); integrations still patch in on top.
  *
  * Cached with the "brief" profile (next.config.ts): served instantly, refreshed
  * in the background about every 2 minutes.
@@ -26,10 +29,70 @@ export async function getBriefData(): Promise<BriefData> {
   return buildBrief(Date.now());
 }
 
+/** What each part shows while its source isn't connected. */
+export const OFFLINE: Record<OfflinePart, string> = {
+  calendar: "Google Calendar isn’t connected yet. Today’s meetings, focus blocks and meeting prep will show here.",
+  waiting: "ClickUp isn’t connected. Tasks you hand off to others will show here.",
+  projects: "ClickUp isn’t connected. Every project’s status will show here.",
+  decisions: "ClickUp isn’t connected. Tasks tagged “decision” will show here.",
+  clients: "The CRM isn’t connected yet. Renewal dates, contract values and client health will show here.",
+  content: "No content source yet. LinkedIn doesn’t share personal drafts, so posts to approve need the team’s scheduling tool or a shared list.",
+  linkedin: "LinkedIn isn’t connected yet. Page followers and post results will show here once LinkedIn approves the app.",
+  pulse: "Not connected yet: YamaMi orders and CDS revenue need a source.",
+};
+const OFFLINE_CHECK: Record<string, string> = {
+  "Freshdesk · CDS": "Freshdesk isn’t connected yet.",
+  "Freshdesk · YamaMi": "YamaMi’s Freshdesk isn’t connected yet.",
+  ClickUp: "ClickUp isn’t connected yet.",
+  LinkedIn: "LinkedIn isn’t connected yet.",
+  Calendar: "Google Calendar isn’t connected yet.",
+};
+const SUPPORT_OFFLINE = {
+  cds: { label: "CDS support", text: "Freshdesk isn’t connected yet. Tickets, reply times and each agent’s SLA will show here." },
+  yamami: { label: "YamaMi support", text: "YamaMi’s Freshdesk isn’t connected yet." },
+};
+const failed = (source: string) => `Couldn’t reach ${source} just now. Trying again in a few minutes.`;
+
+/** The brief with nothing connected: no sample numbers anywhere. */
+export function offlineBrief(): BriefData {
+  const offlineCheck = (c: Check): Check => ({ source: c.source, title: c.title, verdict: "", ok: true, metrics: [], offline: OFFLINE_CHECK[c.source] ?? "Not connected yet." });
+  return {
+    ...structuredClone(mockBrief),
+    needs: [],
+    waiting: [],
+    waitingPills: undefined,
+    projectGroups: [],
+    pastDecisions: [],
+    sources: mockBrief.sources.map((s) => ({ name: s.name, t: "", state: "off" as const })),
+    checks: mockBrief.checks.map(offlineCheck),
+    otherPulls: [],
+    support: { summary: { lead: "", text: "" }, teams: [], offline: [SUPPORT_OFFLINE.cds, SUPPORT_OFFLINE.yamami] },
+    schedule: [],
+    calendarFooter: "",
+    clients: [],
+    posts: [],
+    pulse: [],
+    offline: { ...OFFLINE },
+    demo: false,
+  };
+}
+
+const isOn = (v?: string) => v === "1" || v?.toLowerCase() === "true";
+
 export async function buildBrief(now: number, env: Record<string, string | undefined> = process.env): Promise<BriefData> {
-  const data: BriefData = structuredClone(mockBrief);
+  const demo = isOn(env.BRIEF_DEMO);
+  const data: BriefData = demo ? structuredClone(mockBrief) : offlineBrief();
   const setSource = (name: SourceInfo["name"], patch: Partial<SourceInfo>) => {
     data.sources = data.sources.map((s) => (s.name === name ? { ...s, ...patch } : s));
+  };
+  const setCheck = (source: string, patch: Partial<Check>) => {
+    data.checks = data.checks.map((c) => (c.source === source ? { ...c, ...patch } : c));
+  };
+  /** Mark parts as live (clear their "not connected" note). */
+  const online = (...parts: OfflinePart[]) => parts.forEach((p) => delete data.offline[p]);
+  /** Mark parts as failing (only matters outside demo mode). */
+  const failing = (msg: string, ...parts: OfflinePart[]) => {
+    if (!demo) parts.forEach((p) => (data.offline[p] = msg));
   };
 
   const cfg = clickUpConfigFromEnv(env);
@@ -48,26 +111,38 @@ export async function buildBrief(now: number, env: Record<string, string | undef
         ...cu.projectGroups.flatMap((g) => g.items).filter((p) => p.s === "risk" || p.s === "watch").slice(0, 3).map((p) => ({ c: p.s === "risk" ? "#F26B5E" : "#F5B13D", t: p.name.length > 18 ? `${p.name.slice(0, 17)}…` : p.name })),
         ...data.otherPulls.filter((p) => p.t === "Banco del Sur"), // from Key clients (not ClickUp)
       ];
+      online("waiting", "projects", "decisions");
       setSource("ClickUp", { state: "live", t: formatBusinessTime(new Date(now)) });
     } catch (err) {
-      console.error("[brief] ClickUp failed, showing sample data:", err instanceof Error ? err.message : err);
+      console.error("[brief] ClickUp failed:", err instanceof Error ? err.message : err);
+      failing(failed("ClickUp"), "waiting", "projects", "decisions");
+      if (!demo) setCheck("ClickUp", { offline: failed("ClickUp") });
       setSource("ClickUp", { state: "error" });
     }
   }
+
   const fdCfg = freshdeskConfigFromEnv(env);
   if (fdCfg) {
     try {
       const fd = await loadFreshdesk(fdCfg, now);
-      // Live CDS card replaces the sample one; YamaMi support stays sample.
-      const teams = data.support.teams.map((tm) => (tm.label === "CDS support" ? fd.team : tm));
-      data.support = { teams, summary: summarizeSupport(teams) };
+      // Live CDS card replaces the sample one; YamaMi support stays as it was.
+      const others = data.support.teams.filter((tm) => tm.label !== "CDS support");
+      const teams = [fd.team, ...others];
+      data.support = { teams, summary: summarizeSupport(teams), offline: data.support.offline.filter((o) => o.label !== "CDS support") };
       data.checks = data.checks.map((c) => (c.source === "Freshdesk · CDS" ? fd.check : c));
+      // Live escalations replace the sample Freshdesk "needs you" items.
+      data.needs = [...fd.needs, ...data.needs.filter((n) => !n.source.startsWith("Freshdesk"))];
       setSource("Freshdesk", { state: "live", t: formatBusinessTime(new Date(now)) });
     } catch (err) {
-      console.error("[brief] Freshdesk failed, showing sample data:", err instanceof Error ? err.message : err);
+      console.error("[brief] Freshdesk failed:", err instanceof Error ? err.message : err);
+      if (!demo) {
+        data.support.offline = data.support.offline.map((o) => (o.label === "CDS support" ? { ...o, text: failed("Freshdesk") } : o));
+        setCheck("Freshdesk · CDS", { offline: failed("Freshdesk") });
+      }
       setSource("Freshdesk", { state: "error" });
     }
   }
+
   const li = linkedInConfigFromEnv(env);
   if (li) {
     try {
@@ -77,12 +152,18 @@ export async function buildBrief(now: number, env: Record<string, string | undef
         data.linkedin = { ...r.summary, syncedAt: r.state === "live" ? formatBusinessTime(new Date(r.fetchedAt)) : r.summary.syncedAt };
         const check = mapLinkedInCheck(r.summary, now);
         data.checks = data.checks.map((c) => (c.source === "LinkedIn" ? check : c));
+        online("linkedin");
+      } else if (r.state === "setup" && !demo) {
+        data.offline.linkedin = `LinkedIn is ready to connect. Use “${r.action?.label ?? "connect"}” under Sources in the sidebar.`;
+      } else if (r.state !== "live") {
+        failing(failed("LinkedIn"), "linkedin");
       }
       if (r.state === "live") setSource("LinkedIn", { state: r.action ? "setup" : "live", t: formatBusinessTime(new Date(r.fetchedAt)), action: r.action });
       else if (r.state === "setup") setSource("LinkedIn", { state: "setup", action: r.action });
       else setSource("LinkedIn", { state: "error" });
     } catch (err) {
       console.error("[brief] LinkedIn failed:", err instanceof Error ? err.message : err);
+      failing(failed("LinkedIn"), "linkedin");
       setSource("LinkedIn", { state: "error" });
     }
   }

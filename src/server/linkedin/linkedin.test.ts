@@ -149,11 +149,17 @@ describe("loading page data", () => {
 });
 
 describe("on the dashboard", () => {
-  it("not configured → sample section 06 from the design, LinkedIn source stays 'mock'", async () => {
-    const d = await buildBrief(LI_NOW, {});
+  it("not configured, demo mode → sample section 06 from the design, LinkedIn source stays 'mock'", async () => {
+    const d = await buildBrief(LI_NOW, { BRIEF_DEMO: "1" });
     expect(d.linkedin.page.label).toBe("CDS");
     expect(d.linkedin.kpis[0]).toMatchObject({ v: "8,412", d: "+387" });
     expect(d.sources.find((s) => s.name === "LinkedIn")?.state).toBe("mock");
+  });
+
+  it("not configured → section 06 says “not connected”, LinkedIn source is 'off'", async () => {
+    const d = await buildBrief(LI_NOW, {});
+    expect(d.offline.linkedin).toBeTruthy();
+    expect(d.sources.find((s) => s.name === "LinkedIn")?.state).toBe("off");
   });
 
   it("configured but not connected → 'connect' link in the sidebar", async () => {

@@ -2,7 +2,7 @@
 
 import type { WaitState } from "@/data/types";
 import { T, type Tone } from "@/lib/tones";
-import { Pill, PillRow, Section, SectionHeader } from "@/components/ui/primitives";
+import { NotConnected, Pill, PillRow, Section, SectionHeader } from "@/components/ui/primitives";
 import { useBrief } from "./BriefProvider";
 
 const STATE_TONE: Record<WaitState, Tone> = { late: T.red, today: T.amber, blocked: T.amber, ok: T.mint, done: T.mint };
@@ -22,8 +22,9 @@ export function WaitingSection() {
   return (
     <Section id="a-waiting">
       <SectionHeader num="02" title="Waiting on others" meta="What you handed off, from ClickUp tasks you assigned and Freshdesk tickets you follow" />
-      <PillRow pills={pills} />
-      {waiting.length === 0 && <p className="m-0 text-[14px] text-muted-2">Nothing handed off right now.</p>}
+      {data.offline.waiting && <NotConnected text={data.offline.waiting} />}
+      {!data.offline.waiting && <PillRow pills={pills} />}
+      {!data.offline.waiting && waiting.length === 0 && <p className="m-0 text-[14px] text-muted-2">Nothing handed off right now.</p>}
       {waiting.length > 0 && (
       <div className="glass px-5 pt-0.5 pb-1">
         {waiting.map((w, i) => {

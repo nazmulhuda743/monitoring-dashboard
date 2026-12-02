@@ -1,7 +1,7 @@
 import "server-only";
 
-import type { Check, SupportTeam } from "@/data/types";
-import { buildSupportTeam } from "./adapt";
+import type { Check, Need, SupportTeam } from "@/data/types";
+import { buildSupportTeam, mapEscalationNeeds, pickEscalations } from "./adapt";
 import { createFreshdeskClient } from "./api";
 
 /**
@@ -29,6 +29,8 @@ export interface FreshdeskBrief {
   team: SupportTeam;
   /** The "Freshdesk · CDS" card in section 09. */
   check: Check;
+  /** Tickets going wrong, for "What needs you today". */
+  needs: Need[];
 }
 
 const DAY = 86_400_000;
@@ -38,5 +40,20 @@ export async function loadFreshdesk(cfg: FreshdeskConfig, now: number): Promise<
   // 30 days of updates covers this week's metrics and almost every open ticket.
   const [tickets, agents] = await Promise.all([fd.ticketsUpdatedSince(new Date(now - 30 * DAY)), fd.agents()]);
   const { team, check } = buildSupportTeam({ label: "CDS support", tickets, agents, now });
-  return { team, check };
+
+  // Company names only for the few escalated tickets (≤3 extra calls).
+  const picked = pickEscalations(tickets, now);
+  const ids = [...new Set(picked.map((e) => e.t.company_id).filter((id): id is number => id != null))];
+  const companies = new Map<number, string>();
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        companies.set(id, (await fd.company(id)).name);
+      } catch {
+        /* the name is optional; the ticket still shows */
+      }
+    }),
+  );
+  const needs = mapEscalationNeeds(picked, { agents, companies, now, ticketUrl: (id) => `https://${cfg.domain}/a/tickets/${id}` });
+  return { team, check, needs };
 }

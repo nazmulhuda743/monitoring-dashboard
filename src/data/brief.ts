@@ -295,7 +295,7 @@ export const pastDecisions: Decision[] = [
   { day: "TUE 17", what: "Decline Altamar’s discount; offer a 3-month extension instead", told: "Told: Ana, Kevin", src: "FRESHDESK" },
 ];
 
-export const pulse = [
+export const pulse: BriefData["pulse"] = [
   { co: "YamaMi", v: "−14%", tone: "amber" as const, text: "weekend orders vs. a normal weekend. Payments were down Sat 14:00–16:00; fixed, orders recovering." },
   { co: "CDS", v: "Normal", tone: "mint" as const, text: "revenue, usage and new deals all in range." },
 ];
@@ -368,5 +368,12 @@ export const mockBrief: BriefData = {
   sources,
   otherPulls,
   linkedin: linkedinSample,
-  support: { summary: supportSummary, teams: supportTeams },
+  support: { summary: supportSummary, teams: supportTeams, offline: [] },
+  schedule,
+  calendarFooter,
+  clients,
+  posts,
+  pulse,
+  offline: {},
+  demo: true,
 };

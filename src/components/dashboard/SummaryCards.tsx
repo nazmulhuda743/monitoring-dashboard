@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { pulse } from "@/data/brief";
 import type { ProjectStatus } from "@/data/types";
 import { T, type Tone } from "@/lib/tones";
 import { Eyebrow, PillRow } from "@/components/ui/primitives";
@@ -107,6 +106,27 @@ export function SummaryCards() {
   if (!needPills.length) needPills.push({ t: `${laterN} later today`, tone: T.amber });
 
   const proj = projectSummary(data.projectGroups.flatMap((g) => g.items.map((p) => p.s)));
+  if (data.offline.projects) Object.assign(proj, { value: "–", segs: [], pills: [{ t: "ClickUp not connected", tone: T.grey }] });
+  if (!needs.length && !data.demo && !data.sources.some((x) => (x.name === "Freshdesk" || x.name === "ClickUp") && x.state === "live")) {
+    needPills.splice(0, needPills.length, { t: "Not connected", tone: T.grey });
+  }
+
+  // "Everything else": one bar per source card (healthy, then notes, then not connected).
+  const liveChecks = data.checks.filter((c) => !c.offline);
+  const healthy = liveChecks.filter((c) => c.ok).length;
+  const notes = liveChecks.length - healthy;
+  const off = data.checks.length - liveChecks.length;
+  const elsePills = [
+    healthy && { t: `${healthy} healthy`, tone: T.mint },
+    notes && { t: `${notes} light note${notes === 1 ? "" : "s"}`, tone: T.amber },
+    off && { t: `${off} not connected`, tone: T.grey },
+  ].filter(Boolean) as { t: string; tone: Tone }[];
+  const elseSegs = [
+    ...Array(healthy).fill(seg("#1FE0A0", GLOW.mint)),
+    ...Array(notes).fill(seg("#F5B13D")),
+    ...Array(off).fill(seg("rgba(255,255,255,.1)")),
+  ];
+  const elseValue = !liveChecks.length ? "–" : notes > 1 ? `${notes} notes` : "All clear";
 
   return (
     <>
@@ -134,15 +154,12 @@ export function SummaryCards() {
         <SummaryCard
           href="#a-else"
           label="Everything else"
-          value="All clear"
+          value={elseValue}
           color="#1FE0A0"
           shadow="0 0 34px rgba(31,224,160,.45)"
           hoverBorder="rgba(31,224,160,.4)"
-          segs={[...Array(4).fill(seg("#1FE0A0", GLOW.mint)), seg("#F5B13D")]}
-          pills={[
-            { t: "4 healthy", tone: T.mint },
-            { t: "1 light note", tone: T.amber },
-          ]}
+          segs={elseSegs}
+          pills={elsePills}
         />
       </div>
 
@@ -151,7 +168,8 @@ export function SummaryCards() {
         style={{ background: "rgba(8,12,16,.55)", border: "1px solid rgba(255,255,255,.06)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
       >
         <Eyebrow color="#8A939D">Business pulse</Eyebrow>
-        {pulse.map((p) => (
+        {data.offline.pulse && <span className="flex-[1_1_300px] text-[13px] leading-normal text-dim">{data.offline.pulse}</span>}
+        {data.pulse.map((p) => (
           <span key={p.co} className="flex-[1_1_300px] text-[13px] leading-normal text-muted-2">
             <span className="font-semibold text-fg">{p.co}</span>&nbsp; <span className="font-mono text-[12.5px] font-medium" style={{ color: T[p.tone].fg }}>{p.v}</span>&nbsp; {p.text}
           </span>

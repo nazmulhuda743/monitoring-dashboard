@@ -2,7 +2,7 @@
 
 import type { ProjectStatus } from "@/data/types";
 import { T, type Tone } from "@/lib/tones";
-import { Eyebrow, Field, Pill, Section, SectionHeader } from "@/components/ui/primitives";
+import { Eyebrow, Field, NotConnected, Pill, Section, SectionHeader } from "@/components/ui/primitives";
 import { useBrief } from "./BriefProvider";
 
 export const PROJECT_STATUS: Record<ProjectStatus, { label: string; tone: Tone; rank: number }> = {
@@ -17,7 +17,10 @@ export function ProjectsSection() {
   const total = data.projectGroups.reduce((n, g) => n + g.items.length, 0);
   return (
     <Section id="a-projects">
-      <SectionHeader num="03" title="Where every project stands" meta={`${total} projects from ClickUp · tap a row for detail`} />
+      <SectionHeader num="03" title="Where every project stands" meta={data.offline.projects ? "From ClickUp" : `${total} projects from ClickUp · tap a row for detail`} />
+      {data.offline.projects && <NotConnected text={data.offline.projects} />}
+      {!data.offline.projects && total === 0 && <p className="m-0 text-[14px] text-muted-2">No active projects in ClickUp this week.</p>}
+      {total > 0 && (
       <div className="glass px-5 pt-1 pb-2">
         {data.projectGroups.map((g) => {
           const items = g.items;
@@ -86,6 +89,7 @@ export function ProjectsSection() {
           );
         })}
       </div>
+      )}
     </Section>
   );
 }

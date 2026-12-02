@@ -173,7 +173,23 @@ export interface Check {
   verdict: string;
   ok: boolean;
   metrics: { v: string; k: string }[];
+  /** Set when the source isn't connected (or failed): shown instead of the verdict. */
+  offline?: string;
 }
+
+/** One line of the business pulse strip. */
+export interface PulseLine {
+  co: string;
+  v: string;
+  tone: ToneName;
+  text: string;
+}
+
+/**
+ * Parts of the page that have no live source yet. The value is the message
+ * shown in place of the data (e.g. "Connect Google Calendar to see …").
+ */
+export type OfflinePart = "calendar" | "waiting" | "projects" | "clients" | "content" | "linkedin" | "decisions" | "pulse";
 
 export interface Pull {
   /** Color */
@@ -187,11 +203,11 @@ export interface SourceInfo {
   /** Last sync, Curaçao "HH:MM". */
   t: string;
   /**
-   * live = real data · mock = sample data (not configured) ·
-   * error = failed, showing sample data · setup = configured but needs a
+   * live = real data · mock = sample data (demo mode) · off = not connected ·
+   * error = failed (sample data in demo mode) · setup = configured but needs a
    * one-time action (e.g. "Connect LinkedIn"); see `action`.
    */
-  state: "live" | "mock" | "error" | "setup";
+  state: "live" | "mock" | "off" | "error" | "setup";
   /** Shown instead of the time when there is something to do. */
   action?: { label: string; href: string; hint: string };
 }
@@ -259,6 +275,19 @@ export interface BriefData {
   otherPulls: Pull[];
   /** Section 06: LinkedIn company page analytics (sample until connected). */
   linkedin: LinkedInSummary;
-  /** Section 07: support teams (CDS live from Freshdesk when connected). */
-  support: { summary: { lead: string; text: string }; teams: SupportTeam[] };
+  /** Section 07: live support teams, plus teams without a source yet. */
+  support: { summary: { lead: string; text: string }; teams: SupportTeam[]; offline: { label: string; text: string }[] };
+  /** Today's calendar (focus dial + meeting list). */
+  schedule: CalendarEvent[];
+  calendarFooter: string;
+  /** Section 04: key clients with renewals in the next 60 days. */
+  clients: Client[];
+  /** Section 05: posts to approve. */
+  posts: Post[];
+  /** Business pulse strip under the summary cards. */
+  pulse: PulseLine[];
+  /** Which parts have no live data (rendered as "Not connected"). */
+  offline: Partial<Record<OfflinePart, string>>;
+  /** true = the design's sample data (BRIEF_DEMO=1), for demos and design checks. */
+  demo: boolean;
 }

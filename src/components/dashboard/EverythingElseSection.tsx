@@ -9,18 +9,18 @@ export function EverythingElseSection({ checks, showMetrics = true }: { checks: 
       <SectionHeader num="09" title="Everything else" meta="Checked for you overnight" />
       <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))" }}>
         {checks.map((c) => {
-          const tone = c.ok ? T.mint : T.amber;
+          const tone = c.offline ? T.grey : c.ok ? T.mint : T.amber;
           return (
             <div key={c.source} className="glass flex flex-col gap-[9px] px-4 pt-4 pb-[18px]">
               <div className="flex items-center justify-between">
                 <Eyebrow>{c.source}</Eyebrow>
                 <span className="flex size-5 items-center justify-center rounded-full text-[11px] font-bold" style={{ color: tone.fg, background: tone.tint }}>
-                  {c.ok ? "✓" : "!"}
+                  {c.offline ? "–" : c.ok ? "✓" : "!"}
                 </span>
               </div>
               <span className="text-[15px] font-bold">{c.title}</span>
-              <span className="text-[13px] leading-[1.55] text-pretty text-muted">{c.verdict}</span>
-              {showMetrics && (
+              <span className="text-[13px] leading-[1.55] text-pretty text-muted">{c.offline ?? c.verdict}</span>
+              {showMetrics && !c.offline && c.metrics.length > 0 && (
                 <div className="row-divider mt-auto flex gap-3.5 pt-[11px]">
                   {c.metrics.map((m) => (
                     <div key={m.k} className="flex flex-col gap-1">

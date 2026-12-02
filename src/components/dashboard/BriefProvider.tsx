@@ -10,7 +10,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { posts } from "@/data/brief";
 import type { BriefData, Need, NeedId, NeedStatus, Post, PostStatus } from "@/data/types";
 
 type Dict<V> = Record<string, V | undefined>;
@@ -125,4 +124,4 @@ export function BriefProvider({ data, children }: { data: BriefData; children: R
 }
 
 /** Posts in the "next week" window (Mon 30 Nov – Sun 6 Dec). */
-export const weekPosts = posts.filter((p) => (p.m === 11 ? 0 : p.d) <= 6);
+export const weekPostsOf = (posts: Post[]) => posts.filter((p) => (p.m === 11 ? 0 : p.d) <= 6);

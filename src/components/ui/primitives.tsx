@@ -73,3 +73,19 @@ export function Field({ label, children, gap = 5 }: { label: string; children: R
     </div>
   );
 }
+
+/**
+ * Placeholder for a part of the page whose source isn't connected yet (or
+ * couldn't be reached). Never shows sample numbers.
+ */
+export function NotConnected({ text, label = "Not connected", card = true, className = "" }: { text: string; label?: string; card?: boolean; className?: string }) {
+  return (
+    <div className={`${card ? "glass px-5 py-[18px]" : ""} flex items-start gap-3 ${className}`}>
+      <span className="mt-[5px] size-1.5 flex-none rounded-full bg-dim" />
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Eyebrow>{label}</Eyebrow>
+        <span className="text-[13.5px] leading-[1.55] text-pretty text-muted-2">{text}</span>
+      </div>
+    </div>
+  );
+}

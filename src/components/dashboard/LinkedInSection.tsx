@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { LinkedInRow } from "@/data/types";
 import { T } from "@/lib/tones";
-import { Eyebrow, Pill, Section, SectionHeader } from "@/components/ui/primitives";
+import { Eyebrow, NotConnected, Pill, Section, SectionHeader } from "@/components/ui/primitives";
 import { useBrief } from "./BriefProvider";
 
 const nf = new Intl.NumberFormat("en-US");
@@ -30,6 +30,15 @@ export function LinkedInSection() {
   const tag = (p: LinkedInRow) =>
     li.posts.length < 2 ? null : p.rate === best ? { t: li.bestLabel, tone: T.mint } : p.rate === worst ? { t: "Weakest", tone: T.red } : null;
   const seg = (on: boolean) => ({ background: on ? "#1FE0A0" : "transparent", color: on ? "#04120C" : "#9BA4AE" });
+
+  if (data.offline.linkedin) {
+    return (
+      <Section id="a-linkedin">
+        <SectionHeader num="06" title={`${li.page.label} on LinkedIn`} meta="Company page analytics · last 30 days vs the 30 before" />
+        <NotConnected text={data.offline.linkedin} />
+      </Section>
+    );
+  }
 
   return (
     <Section id="a-linkedin">

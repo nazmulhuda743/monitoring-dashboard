@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactElement } from "react";
-import { posts } from "@/data/brief";
 import { Eyebrow } from "@/components/ui/primitives";
 import { useBrief } from "./BriefProvider";
 
@@ -152,7 +151,7 @@ export function EnergySection() {
   const { data, active, postDecision, nudged, focus, goStart } = useBrief();
 
   const pulls: Pull[] = active.map((n) => ({ c: n.energyColor ?? n.color, t: n.energyLabel }));
-  posts.forEach((p) => {
+  data.posts.forEach((p) => {
     if (p.energyLabel && !postDecision[p.id]) pulls.push({ c: "#6FA4FA", t: p.energyLabel });
   });
   data.waiting.forEach((w) => {
@@ -161,11 +160,23 @@ export function EnergySection() {
   pulls.push(...data.otherPulls);
   const shown = pulls.slice(0, 16);
   const n = shown.length;
-  const essential = active[0]?.title ?? "Protect the focus block for next quarter";
+  const essential = active[0]?.title ?? (data.demo ? "Protect the focus block for next quarter" : "Protect your focus time today");
 
   const layerA = { opacity: focus ? 0 : 1, transform: focus ? "translateY(-10px)" : "none", pointerEvents: focus ? "none" : "auto", zIndex: focus ? 1 : 2 } as const;
   const layerB = { opacity: focus ? 1 : 0, transform: focus ? "none" : "translateY(12px)", pointerEvents: focus ? "auto" : "none", zIndex: focus ? 2 : 1 } as const;
   const modeFg = focus ? "#1FE0A0" : "#8A939D";
+
+  if (n === 0) {
+    return (
+      <div className="glass flex flex-col items-center gap-3.5 rounded-[28px]! px-[clamp(14px,3vw,40px)] py-[clamp(30px,4vw,56px)] text-center">
+        <Eyebrow color="#8A939D">Right now</Eyebrow>
+        <span className={TITLE}>Nothing is pulling at your energy.</span>
+        <span className="text-[16px] leading-normal text-muted-2">
+          {Object.keys(data.offline).length ? "As sources connect, what needs you will gather here." : "A clear day. Use it for what moves the company."}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div

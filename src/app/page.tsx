@@ -33,7 +33,7 @@ export default async function MorningBrief() {
               <NeedsSection />
               <WaitingSection />
               <ProjectsSection />
-              <ClientsSection />
+              <ClientsSection clients={data.clients} offline={data.offline.clients} />
               <ContentSection />
               <LinkedInSection />
               <SupportSection support={data.support} />

@@ -24,7 +24,16 @@ export interface FdTicket {
   updated_at: string;
   due_by: string | null;
   fr_due_by: string | null;
+  /** Resolution SLA breached (Freshdesk escalated it). */
+  is_escalated?: boolean;
+  /** First-response SLA breached. */
+  fr_escalated?: boolean;
   stats?: FdTicketStats;
+}
+
+export interface FdCompany {
+  id: number;
+  name: string;
 }
 
 export interface FdAgent {
@@ -60,6 +69,9 @@ export function createFreshdeskClient({ baseUrl, apiKey }: { baseUrl: string; ap
     },
     agents() {
       return paged<FdAgent>("/agents", 5);
+    },
+    company(id: number) {
+      return get<FdCompany>(`/companies/${id}`);
     },
   };
 }

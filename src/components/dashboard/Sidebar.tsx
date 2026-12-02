@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { profile } from "@/data/brief";
 import { allDecisions } from "@/lib/derive";
 import { Eyebrow } from "@/components/ui/primitives";
-import { useBrief, weekPosts } from "./BriefProvider";
+import { useBrief, weekPostsOf } from "./BriefProvider";
 
 const SECTION_IDS = ["a-needs", "a-waiting", "a-projects", "a-clients", "a-content", "a-linkedin", "a-support", "a-decisions", "a-else"];
 
@@ -75,10 +75,14 @@ function NavPanel({ onNavigate, className = "" }: { onNavigate?: () => void; cla
   const cur = useActiveSection();
   const { data, active, nudged, needStatus, postDecision, postStatus } = useBrief();
   const waitLate = data.waiting.filter((w) => w.s === "late" && !nudged[w.id]).length || "";
-  const readyWeek = weekPosts.filter((p) => postStatus(p) === "ready").length;
+  const readyWeek = weekPostsOf(data.posts).filter((p) => postStatus(p) === "ready").length || "";
+  const sla = data.support.teams[0]?.metrics.find((m) => m.k === "Within SLA")?.v;
+  const liveChecks = data.checks.filter((c) => !c.offline);
+  const notes = liveChecks.filter((c) => !c.ok).length;
+  const elseCount = liveChecks.length === 0 ? undefined : data.demo || notes === 0 ? "✓" : notes;
   const decisionCount = allDecisions(data.needs, data.pastDecisions, needStatus, postDecision).length;
   const projectCount = data.projectGroups.reduce((n, g) => n + g.items.length, 0);
-  const growth = data.linkedin.page.growthPct;
+  const growth = data.offline.linkedin ? null : data.linkedin.page.growthPct;
 
   return (
     <nav
@@ -111,8 +115,8 @@ function NavPanel({ onNavigate, className = "" }: { onNavigate?: () => void; cla
       <NavItem href="#a-needs" label="Needs you" count={active.length} countColor="#F5B13D" on={cur === "a-needs"} />
       <NavItem href="#a-waiting" label="Waiting on others" count={waitLate} countColor="#F26B5E" on={cur === "a-waiting"} />
       <Group>Progress</Group>
-      <NavItem href="#a-projects" label="Projects" count={projectCount} countColor="#6B7480" on={cur === "a-projects"} />
-      <NavItem href="#a-clients" label="Key clients" count={5} countColor="#6B7480" on={cur === "a-clients"} />
+      <NavItem href="#a-projects" label="Projects" count={projectCount || ""} countColor="#6B7480" on={cur === "a-projects"} />
+      <NavItem href="#a-clients" label="Key clients" count={data.clients.length || ""} countColor="#6B7480" on={cur === "a-clients"} />
       <NavItem href="#a-content" label="Content to approve" count={readyWeek} countColor="#6FA4FA" on={cur === "a-content"} />
       <NavItem
         href="#a-linkedin"
@@ -121,28 +125,37 @@ function NavPanel({ onNavigate, className = "" }: { onNavigate?: () => void; cla
         countColor={growth != null && growth < 0 ? "#F26B5E" : "#1FE0A0"}
         on={cur === "a-linkedin"}
       />
-      <NavItem href="#a-support" label="Support team" count="96%" countColor="#1FE0A0" on={cur === "a-support"} />
+      <NavItem href="#a-support" label="Support team" count={data.demo ? "96%" : sla} countColor="#1FE0A0" on={cur === "a-support"} />
       <Group>Peace of mind</Group>
-      <NavItem href="#a-decisions" label="Decided this week" count={decisionCount} countColor="#6B7480" on={cur === "a-decisions"} />
-      <NavItem href="#a-else" label="Everything else" count="✓" countColor="#1FE0A0" on={cur === "a-else"} />
+      <NavItem href="#a-decisions" label="Decided this week" count={decisionCount || ""} countColor="#6B7480" on={cur === "a-decisions"} />
+      <NavItem href="#a-else" label="Everything else" count={elseCount} countColor={elseCount === "✓" ? "#1FE0A0" : "#F5B13D"} on={cur === "a-else"} />
 
       <div className="min-h-5 flex-1" />
       <div className="-mx-0.5 flex flex-col gap-[9px] rounded-[14px] px-3 pt-3.5 pb-0.5" style={{ background: "rgba(4,7,10,.35)", border: "1px solid rgba(255,255,255,.05)" }}>
         <Eyebrow color="#545D68">Sources · live</Eyebrow>
         {data.sources.map((s) => {
           const warn = s.state === "error" || s.state === "setup";
+          const off = s.state === "off";
           const title =
             s.action?.hint ??
             (s.state === "error"
-              ? `${s.name}: couldn't refresh, showing sample data`
-              : s.state === "mock"
-                ? `${s.name}: sample data (not connected yet)`
+              ? `${s.name}: couldn't refresh${data.demo ? ", showing sample data" : ""}`
+              : off
+                ? `${s.name}: not connected yet`
+                : s.state === "mock"
+                  ? `${s.name}: sample data (not connected yet)`
                 : `${s.name}: live, synced ${s.t} Curaçao time`);
           return (
             <div key={s.name} className="flex items-center gap-2 text-[12.5px] font-medium text-muted" title={title}>
               <span
                 className="size-1.5 rounded-full"
-                style={warn ? { background: "#F5B13D", boxShadow: "0 0 8px #F5B13D" } : { background: "#1FE0A0", boxShadow: "0 0 8px #1FE0A0" }}
+                style={
+                  warn
+                    ? { background: "#F5B13D", boxShadow: "0 0 8px #F5B13D" }
+                    : off
+                      ? { background: "#5C6570" }
+                      : { background: "#1FE0A0", boxShadow: "0 0 8px #1FE0A0" }
+                }
               />
               <span className="flex-1">{s.name}</span>
               {s.action ? (
@@ -151,7 +164,7 @@ function NavPanel({ onNavigate, className = "" }: { onNavigate?: () => void; cla
                 </a>
               ) : (
                 <span className="font-mono text-[11px]" style={{ color: warn ? "#F5B13D" : "#5C6570" }}>
-                  {s.state === "error" ? "retrying" : s.t}
+                  {s.state === "error" ? "retrying" : off ? "off" : s.t}
                 </span>
               )}
             </div>

@@ -1,22 +1,25 @@
 "use client";
 
-import { calendarFooter, schedule } from "@/data/brief";
 import { T } from "@/lib/tones";
-import { Field, Pill, Section, SectionHeader } from "@/components/ui/primitives";
+import { Field, NotConnected, Pill, Section, SectionHeader } from "@/components/ui/primitives";
 import { useBrief } from "./BriefProvider";
 
 const CARD_SHADOW = "inset 0 1px 0 rgba(255,255,255,.055),0 30px 70px -40px rgba(0,0,0,.85)";
 const FLASH_SHADOW = "0 0 0 2px #1FE0A0,0 0 90px -6px rgba(31,224,160,.75),inset 0 0 70px -24px rgba(31,224,160,.45)";
 
 function CalendarCard() {
-  const { meetingOpen, toggleMeeting } = useBrief();
+  const { data, meetingOpen, toggleMeeting } = useBrief();
+  const { schedule, calendarFooter } = data;
+  const offline = data.offline.calendar;
   return (
     // Basis 358 = design's 320px content-box + 36px padding + 2px border.
     <div className="glass flex min-w-0 flex-[1_1_358px] flex-col px-[18px] pt-[18px] pb-3">
       <div className="mb-2 flex items-baseline justify-between">
         <span className="text-[15px] font-bold">Today&apos;s calendar</span>
-        <span className="font-mono text-[11.5px] text-dim">tap a meeting to prep</span>
+        {!offline && <span className="font-mono text-[11.5px] text-dim">tap a meeting to prep</span>}
       </div>
+      {offline && <NotConnected card={false} text={offline} className="row-divider pt-3 pb-2" />}
+      {!offline && schedule.length === 0 && <span className="row-divider py-3 text-[13.5px] text-muted-2">No meetings today.</span>}
       {schedule.map((e) => {
         const color = e.kind === "focus" ? "#1FE0A0" : e.kind === "flag" ? "#F5B13D" : undefined;
         const open = !!(e.k && meetingOpen[e.k]);
@@ -59,7 +62,7 @@ function CalendarCard() {
           </div>
         );
       })}
-      <span className="row-divider pt-3 text-[12.5px] leading-normal text-dim">{calendarFooter}</span>
+      {calendarFooter && <span className="row-divider pt-3 text-[12.5px] leading-normal text-dim">{calendarFooter}</span>}
     </div>
   );
 }
@@ -71,6 +74,8 @@ export function NeedsSection() {
   const laterN = needs.filter((n) => needStatus[n.id] === "later").length;
   const meta = doneN || laterN ? `${doneN} done · ${laterN} later · ${active.length} left` : "Ordered by urgency · from Freshdesk, ClickUp, LinkedIn and your calendar";
   const parked = needs.filter((n) => needStatus[n.id]);
+  // Freshdesk and ClickUp are what feed this list today.
+  const feeding = data.sources.filter((x) => (x.name === "Freshdesk" || x.name === "ClickUp") && x.state === "live");
 
   return (
     <Section id="a-needs">
@@ -110,10 +115,13 @@ export function NeedsSection() {
               </article>
             );
           })}
-          {active.length === 0 && (
+          {active.length === 0 && needs.length === 0 && feeding.length === 0 && !data.demo && (
+            <NotConnected text="Freshdesk and ClickUp aren’t connected yet. Escalated tickets and tasks due today will show here." />
+          )}
+          {active.length === 0 && (needs.length > 0 || feeding.length > 0 || data.demo) && (
             <div className="flex flex-col gap-1.5 rounded-xl p-[22px]" style={{ background: "rgba(31,224,160,.06)", border: "1px solid rgba(31,224,160,.25)" }}>
-              <span className="text-[17px] font-semibold text-mint">Nothing else needs you right now.</span>
-              <span className="text-[14px] text-muted">Everything on today&apos;s list is handled or parked for later.</span>
+              <span className="text-[17px] font-semibold text-mint">{needs.length ? "Nothing else needs you right now." : "Nothing needs you today."}</span>
+              <span className="text-[14px] text-muted">{needs.length ? "Everything on today’s list is handled or parked for later." : `No escalated tickets or tasks due today in ${feeding.map((x) => x.name).join(" or ")}.`}</span>
             </div>
           )}
           {parked.length > 0 && (

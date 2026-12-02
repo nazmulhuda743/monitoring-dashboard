@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mockBrief } from "@/data/brief";
 import { buildBrief } from "../brief";
-import { buildSupportTeam, fmtHM, summarizeSupport } from "./adapt";
+import { buildSupportTeam, fmtHM, mapEscalationNeeds, pickEscalations, summarizeSupport } from "./adapt";
 import type { FdAgent, FdTicket } from "./api";
 
 // Wednesday 2 Dec 2026, 10:00 in Curaçao (UTC−4).
@@ -23,7 +23,7 @@ const TICKETS: FdTicket[] = [
   // Replied in 30 min (on time), resolved after 5 h.
   ticket(1, { created_at: iso(NOW - 30 * H), fr_due_by: iso(NOW - 29 * H), status: 4, stats: stats(NOW - 29.5 * H, NOW - 25 * H) }),
   // Replied 3 h after the deadline; still open and past due → overdue.
-  ticket(2, { created_at: iso(NOW - 10 * H), fr_due_by: iso(NOW - 9 * H), due_by: iso(NOW - H), responder_id: 2, stats: stats(NOW - 6 * H) }),
+  ticket(2, { created_at: iso(NOW - 10 * H), fr_due_by: iso(NOW - 9 * H), due_by: iso(NOW - H), responder_id: 2, company_id: 77, subject: "Data export failing", stats: stats(NOW - 6 * H) }),
   // No reply yet, not due yet → not counted in SLA.
   ticket(3, { created_at: iso(NOW - 0.5 * H), fr_due_by: iso(NOW + 0.5 * H), responder_id: 2, stats: stats(null) }),
   // No reply and past the deadline → missed.
@@ -47,7 +47,7 @@ describe("buildSupportTeam", () => {
       { k: "Avg to solve", v: "5h00" },
       { k: "Overdue", v: "1", tone: "amber" },
     ]);
-    expect(team.note).toBe("Most overdue: #2 Ticket 2.");
+    expect(team.note).toBe("Most overdue: #2 Data export failing.");
   });
 
   it("buckets the daily SLA bars by Curaçao calendar day", () => {
@@ -80,6 +80,45 @@ describe("buildSupportTeam", () => {
   });
 });
 
+describe("escalations for “What needs you today”", () => {
+  it("picks overdue first, then unanswered past the deadline, then urgent", () => {
+    const urgent = ticket(6, { created_at: iso(NOW - 2 * H), fr_due_by: iso(NOW + H), priority: 4, stats: stats(null) });
+    const solved = ticket(7, { status: 4, due_by: iso(NOW - 50 * H), stats: stats(null) }); // resolved: never
+    const picked = pickEscalations([...TICKETS, urgent, solved], NOW);
+    expect(picked.map((e) => [e.t.id, e.kind])).toEqual([[2, "overdue"], [4, "unanswered"], [6, "urgent"]]);
+  });
+
+  it("keeps at most 3, the longest-broken first", () => {
+    const many = [1, 2, 3, 4, 5].map((i) => ticket(100 + i, { due_by: iso(NOW - i * H), stats: stats(NOW) }));
+    expect(pickEscalations(many, NOW).map((e) => e.t.id)).toEqual([105, 104, 103]);
+  });
+
+  it("turns them into cards with the company, owner and a link to the ticket", () => {
+    const needs = mapEscalationNeeds(pickEscalations(TICKETS, NOW), {
+      agents: AGENTS,
+      companies: new Map([[77, "Caribbean Telecom"]]),
+      now: NOW,
+      ticketUrl: (id) => `https://cds.freshdesk.com/a/tickets/${id}`,
+    });
+    expect(needs[0]).toEqual({
+      id: "fd-2",
+      short: "Caribbean Telecom",
+      energyLabel: "Caribbean Telecom",
+      source: "Freshdesk · CDS",
+      due: "SLA breached 1h ago",
+      tone: "red",
+      title: "Caribbean Telecom: Data export failing",
+      why: "Ticket #2 is past its resolution deadline. Opened 10h ago, assigned to Carlos Núñez.",
+      cta: "Open ticket",
+      url: "https://cds.freshdesk.com/a/tickets/2",
+      overdue: true,
+      color: "#F26B5E",
+      decision: { what: "Handled ticket #2 (Caribbean Telecom)", told: "Told: Carlos Núñez", src: "FRESHDESK" },
+    });
+    expect(needs[1]).toMatchObject({ id: "fd-4", title: "Ticket 4", due: "No reply · 4h late", short: "ticket #4", tone: "red" });
+  });
+});
+
 // ---- End to end: buildBrief against a fake Freshdesk API ----
 
 const KEY = "fd_test_key";
@@ -97,6 +136,7 @@ beforeAll(async () => {
     const u = new URL(req.url ?? "/", "http://x");
     if (u.pathname === "/api/v2/tickets") return send(200, u.searchParams.get("page") === "1" ? TICKETS : []);
     if (u.pathname === "/api/v2/agents") return send(200, AGENTS);
+    if (u.pathname === "/api/v2/companies/77") return send(200, { id: 77, name: "Caribbean Telecom" });
     send(404, {});
   });
   await new Promise<void>((r) => server.listen(0, r));
@@ -108,29 +148,44 @@ afterAll(() => server.close());
 const env = (key = KEY) => ({ FRESHDESK_DOMAIN: "caribglobaldataservices.freshdesk.com", FRESHDESK_API_KEY: key, FRESHDESK_API_URL: url });
 
 describe("buildBrief with Freshdesk", () => {
-  it("replaces only the CDS support card and check", async () => {
+  it("shows the live CDS card, check and escalations; YamaMi stays not connected", async () => {
     const d = await buildBrief(NOW, env());
-    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([
-      ["CDS support", "4 open · 1 overdue"],
-      ["YamaMi support", "21 open · 1 overdue"], // still sample
-    ]);
-    expect(d.support.summary.text).toBe("66% of tickets across both teams were answered within SLA. 1 person is behind.");
-    expect(d.checks.find((c) => c.source === "Freshdesk · CDS")?.metrics[0]).toEqual({ v: "4", k: "open" });
-    expect(d.checks.find((c) => c.source === "Freshdesk · YamaMi")).toEqual(mockBrief.checks.find((c) => c.source === "Freshdesk · YamaMi"));
+    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([["CDS support", "4 open · 1 overdue"]]);
+    expect(d.support.offline.map((o) => o.label)).toEqual(["YamaMi support"]);
+    expect(d.support.summary.text).toBe("33% of CDS support tickets were answered within SLA. 1 person is behind.");
+    const cds = d.checks.find((c) => c.source === "Freshdesk · CDS");
+    expect(cds?.offline).toBeUndefined();
+    expect(cds).toMatchObject({ metrics: [{ v: "4", k: "open" }, { v: "33%", k: "in SLA" }, { v: "2h15", k: "1st reply" }] });
+    expect(d.checks.find((c) => c.source === "Freshdesk · YamaMi")?.offline).toBe("YamaMi’s Freshdesk isn’t connected yet.");
+    expect(d.needs.map((n) => [n.id, n.title])).toEqual([["fd-2", "Caribbean Telecom: Data export failing"], ["fd-4", "Ticket 4"]]);
     expect(d.sources.find((s) => s.name === "Freshdesk")).toEqual({ name: "Freshdesk", t: "10:00", state: "live" });
     expect(calls.some((c) => c.includes("updated_since=2026-11-02T14%3A00%3A00Z") && c.includes("include=stats"))).toBe(true);
   });
 
-  it("on a wrong key keeps the sample support data and marks Freshdesk as error", async () => {
+  it("in demo mode replaces only the sample CDS card and the sample escalation", async () => {
+    const d = await buildBrief(NOW, { ...env(), BRIEF_DEMO: "1" });
+    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([
+      ["CDS support", "4 open · 1 overdue"],
+      ["YamaMi support", "21 open · 1 overdue"], // sample
+    ]);
+    expect(d.support.summary.text).toBe("66% of tickets across both teams were answered within SLA. 1 person is behind.");
+    expect(d.needs.map((n) => n.source)).toEqual(["Freshdesk · CDS", "Freshdesk · CDS", "Calendar", "LinkedIn · Personal", "ClickUp · YamaMi"]);
+  });
+
+  it("on a wrong key shows “couldn’t reach Freshdesk” instead of numbers", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = await buildBrief(NOW, env("wrong"));
-    expect(d.support).toEqual(mockBrief.support);
+    expect(d.support.teams).toEqual([]);
+    expect(d.support.offline[0]).toEqual({ label: "CDS support", text: "Couldn’t reach Freshdesk just now. Trying again in a few minutes." });
+    expect(d.needs).toEqual([]);
     expect(d.sources.find((s) => s.name === "Freshdesk")?.state).toBe("error");
     expect(err).toHaveBeenCalledWith(expect.stringContaining("Freshdesk failed"), expect.stringContaining("401"));
     err.mockRestore();
   });
 
-  it("without settings shows the sample brief", async () => {
-    expect((await buildBrief(NOW, {})).support).toEqual(mockBrief.support);
+  it("without settings: not connected, no sample numbers", async () => {
+    const d = await buildBrief(NOW, {});
+    expect(d.support).toEqual({ summary: { lead: "", text: "" }, teams: [], offline: expect.any(Array) });
+    expect(d.demo).toBe(false);
   });
 });

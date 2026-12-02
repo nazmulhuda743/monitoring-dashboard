@@ -1,11 +1,11 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { channels, posts } from "@/data/brief";
+import { channels } from "@/data/brief";
 import type { Post, PostStatus } from "@/data/types";
 import { T, type Tone } from "@/lib/tones";
-import { Eyebrow, Pill, PillRow, Section, SectionHeader } from "@/components/ui/primitives";
-import { useBrief, weekPosts } from "./BriefProvider";
+import { Eyebrow, NotConnected, Pill, PillRow, Section, SectionHeader } from "@/components/ui/primitives";
+import { useBrief, weekPostsOf } from "./BriefProvider";
 
 const STATUS: Record<PostStatus, [string, Tone]> = {
   ready: ["Needs your OK", T.blue],
@@ -87,7 +87,8 @@ function PostRow({ p }: { p: Post }) {
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function MonthView() {
-  const { postStatus, postDecision } = useBrief();
+  const { data, postStatus, postDecision } = useBrief();
+  const posts = data.posts;
   const cnt = (arr: Post[], s: PostStatus) => arr.filter((p) => postStatus(p) === s).length;
 
   const coverage = (["you", "cds", "ymi"] as const).map((k) => {
@@ -206,7 +207,9 @@ function Legend({ style, children }: { style: CSSProperties; children: string })
 }
 
 export function ContentSection() {
-  const { range, setRange, postStatus, approveAll } = useBrief();
+  const { data, range, setRange, postStatus, approveAll } = useBrief();
+  const posts = data.posts;
+  const weekPosts = weekPostsOf(posts);
   const inRange = range === "week" ? weekPosts : posts;
   const cnt = (s: PostStatus) => inRange.filter((p) => postStatus(p) === s).length;
   const ready = inRange.filter((p) => postStatus(p) === "ready");
@@ -220,6 +223,15 @@ export function ContentSection() {
   if (cnt("gap")) pills.push({ t: `${cnt("gap")} empty YamaMi slots`, tone: T.red });
 
   const seg = (on: boolean) => ({ background: on ? "#1FE0A0" : "transparent", color: on ? "#04120C" : "#9BA4AE" });
+
+  if (data.offline.content) {
+    return (
+      <Section id="a-content">
+        <SectionHeader num="05" title="Content to approve" meta="LinkedIn · you, CDS and YamaMi" />
+        <NotConnected text={data.offline.content} />
+      </Section>
+    );
+  }
 
   return (
     <Section id="a-content">

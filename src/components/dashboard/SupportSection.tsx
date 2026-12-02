@@ -1,6 +1,6 @@
 import type { BriefData, SupportAgent } from "@/data/types";
 import { T, type Tone } from "@/lib/tones";
-import { Eyebrow, Pill, Section, SectionHeader } from "@/components/ui/primitives";
+import { Eyebrow, NotConnected, Pill, Section, SectionHeader } from "@/components/ui/primitives";
 
 const COLS = "minmax(110px,1.6fr) 36px 48px 60px 44px 92px";
 const DAYS = ["T", "W", "T", "F", "S", "S", "M"];
@@ -16,9 +16,11 @@ export function SupportSection({ support }: { support: BriefData["support"] }) {
   return (
     <Section id="a-support">
       <SectionHeader num="07" title="Support team" meta="Freshdesk · last 7 days · is everyone answering on time?" />
-      <p className="m-0 max-w-[80ch] text-[14.5px] leading-[1.6] text-pretty text-muted">
-        <strong className="font-semibold text-mint">{supportSummary.lead}</strong> {supportSummary.text}
-      </p>
+      {supportTeams.length > 0 && (
+        <p className="m-0 max-w-[80ch] text-[14.5px] leading-[1.6] text-pretty text-muted">
+          <strong className="font-semibold text-mint">{supportSummary.lead}</strong> {supportSummary.text}
+        </p>
+      )}
       {supportTeams.map((tm) => {
         const note = T[tm.noteTone];
         return (
@@ -130,6 +132,9 @@ export function SupportSection({ support }: { support: BriefData["support"] }) {
           </div>
         );
       })}
+      {support.offline.map((o) => (
+        <NotConnected key={o.label} label={`${o.label} · not connected`} text={o.text} />
+      ))}
     </Section>
   );
 }
