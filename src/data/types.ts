@@ -130,6 +130,8 @@ export interface SupportTeam {
   tone: ToneName;
   metrics: { k: string; v: string; tone?: ToneName }[];
   trend: number[];
+  /** Day letters under the trend bars (oldest first). Defaults to the design's. */
+  trendDays?: string[];
   agents: SupportAgent[];
   noteTag: string;
   note: string;

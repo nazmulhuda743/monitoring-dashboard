@@ -12,8 +12,10 @@ import { Sidebar } from "@/components/dashboard/Sidebar";
 import { SummaryCards } from "@/components/dashboard/SummaryCards";
 import { SupportSection } from "@/components/dashboard/SupportSection";
 import { WaitingSection } from "@/components/dashboard/WaitingSection";
+import { getSupportData } from "@/data/live";
 
-export default function MorningBrief() {
+export default async function MorningBrief() {
+  const support = await getSupportData();
   return (
     <BriefProvider>
       <div id="top" className="relative min-h-screen bg-ink text-fg">
@@ -32,9 +34,9 @@ export default function MorningBrief() {
               <ProjectsSection />
               <ClientsSection />
               <ContentSection />
-              <SupportSection />
+              <SupportSection summary={support.summary} teams={support.teams} />
               <DecisionsSection />
-              <EverythingElseSection />
+              <EverythingElseSection checks={support.checks} />
             </div>
           </main>
         </div>

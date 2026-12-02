@@ -1,4 +1,4 @@
-import { supportSummary, supportTeams } from "@/data/brief";
+import type { SupportData } from "@/data/live";
 import type { SupportAgent } from "@/data/types";
 import { T, type Tone } from "@/lib/tones";
 import { Eyebrow, Pill, Section, SectionHeader } from "@/components/ui/primitives";
@@ -12,7 +12,7 @@ const barHeight = (v: number) => Math.max(4, Math.round(((v - 80) / 20) * 56));
 
 const NUM = "text-right font-mono text-[12.5px]";
 
-export function SupportSection() {
+export function SupportSection({ summary: supportSummary, teams: supportTeams }: Pick<SupportData, "summary" | "teams">) {
   return (
     <Section id="a-support">
       <SectionHeader num="06" title="Support team" meta="Freshdesk · last 7 days · is everyone answering on time?" />
@@ -51,7 +51,7 @@ export function SupportSection() {
                   })}
                 </div>
                 <div className="flex gap-2">
-                  {DAYS.map((d, i) => (
+                  {(tm.trendDays ?? DAYS).map((d, i) => (
                     <span key={i} className="flex-1 text-center font-mono text-[10px] text-dim">{d}</span>
                   ))}
                 </div>

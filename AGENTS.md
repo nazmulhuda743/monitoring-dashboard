@@ -63,6 +63,9 @@ src/app/page.tsx              composes the page (sidebar + main column)
 src/app/globals.css           design tokens (@theme), base, component classes, keyframes
 src/data/types.ts             domain types = contract for future API adapters
 src/data/brief.ts             all mock data (copied verbatim from the design)
+src/data/live.ts              server loader ("use cache", 1 min): live sources where configured, mock fallback
+src/data/support-metrics.ts   pure Freshdesk tickets/agents → SupportTeam + Check (SLA rules documented there)
+src/lib/freshdesk.ts          read-only Freshdesk API v2 client (env FRESHDESK_DOMAIN / FRESHDESK_API_KEY)
 src/lib/tones.ts              semantic tones {fg, tint}: red/blue/amber/mint/grey
 src/lib/derive.ts             pure helpers (decisions list, time formatting)
 src/components/ui/primitives  Pill, PillRow, Eyebrow, SectionHeader, Section, Field
@@ -136,7 +139,14 @@ Section anchors (used by nav + scroll-spy): `#top #a-needs #a-waiting
 ## Roadmap
 
 1. ✅ Desktop pixel-match with mock data.
-2. Data adapters behind `src/data/types.ts`: Freshdesk (API key), ClickUp (API
+2. Data adapters behind `src/data/types.ts`. **Freshdesk (CDS) done**: set
+   `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` in `.env.local` (see `.env.example`);
+   it feeds the CDS card in 06 Support, the support summary and the CDS check in 08.
+   Without a key, or on any API error, the page shows mock data (error is logged).
+   Not yet verified against the real account (key never shared with the cloud session).
+   Still mock: YamaMi support, Freshdesk escalations in 01 Needs you, client
+   ticket signals in 04. Freshworks CRM + Conversations keys exist (not wired yet).
+   Remaining: ClickUp (API
    token), Google Calendar (OAuth) — via Next route handlers / server code,
    secrets in env vars, never in the client. LinkedIn: the API doesn't expose
    another person's scheduled posts easily — likely needs a scheduler tool
