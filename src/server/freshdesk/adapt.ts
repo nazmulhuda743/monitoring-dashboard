@@ -11,8 +11,9 @@
  * - "Open": any ticket not Resolved (4) or Closed (5).
  * - "Overdue": open tickets past their resolution due time (due_by).
  */
-import type { FdAgent, FdTicket } from "@/lib/freshdesk";
-import type { Check, SupportAgent, SupportTeam } from "./types";
+import type { Check, SupportAgent, SupportTeam } from "@/data/types";
+import { BUSINESS_TZ } from "@/lib/business-time";
+import type { FdAgent, FdTicket } from "./api";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -56,7 +57,8 @@ export interface SupportBuildInput {
   tickets: FdTicket[];
   agents: FdAgent[];
   now: number;
-  timeZone: string;
+  /** Calendar days for the daily SLA bars (default Curaçao). */
+  timeZone?: string;
 }
 
 export interface SupportBuildResult {
@@ -66,7 +68,7 @@ export interface SupportBuildResult {
   slaPct: number | null;
 }
 
-export function buildSupportTeam({ label, tickets, agents, now, timeZone }: SupportBuildInput): SupportBuildResult {
+export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSINESS_TZ }: SupportBuildInput): SupportBuildResult {
   const weekAgo = now - 7 * DAY;
   const createdInWindow = tickets.filter((t) => ms(t.created_at) >= weekAgo);
   const resolvedInWindow = tickets.filter((t) => ms(t.stats?.resolved_at) >= weekAgo);
@@ -165,4 +167,20 @@ export function buildSupportTeam({ label, tickets, agents, now, timeZone }: Supp
   };
 
   return { team, check, slaPct: sla };
+}
+
+const slaOf = (tm: SupportTeam) => Number.parseInt(tm.metrics.find((m) => m.k === "Within SLA")?.v ?? "", 10);
+
+/** The line above the team cards, from whatever teams are shown (live or sample). */
+export function summarizeSupport(teams: SupportTeam[]): { lead: string; text: string } {
+  const slas = teams.map(slaOf).filter(Number.isFinite);
+  const avg = slas.length ? Math.round(slas.reduce((a, b) => a + b, 0) / slas.length) : NaN;
+  const slipping = teams.reduce((n, tm) => n + tm.agents.filter((a) => a.status === "slip").length, 0);
+  const min = slas.length ? Math.min(...slas) : 100;
+  const lead = min < 90 ? "Falling behind." : min < SLA_TARGET || slipping ? "Mostly on time." : "On time.";
+  const who = slipping === 0 ? "Nobody is behind." : `${slipping} ${slipping === 1 ? "person is" : "people are"} behind.`;
+  return {
+    lead,
+    text: Number.isFinite(avg) ? `${avg}% of tickets across both teams were answered within SLA. ${who}` : who,
+  };
 }

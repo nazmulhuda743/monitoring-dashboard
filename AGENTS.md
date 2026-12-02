@@ -22,11 +22,21 @@ from **Freshdesk, ClickUp, LinkedIn and Google Calendar** and answers: what
 needs me today, what am I waiting on, how are projects / key clients / content /
 support doing, what did I decide, and is everything else fine.
 
-- **Approved design:** `design/Bionda_Dashboard.html` (bundled export — open in
-  a browser). Readable source of that design (markup + logic + data):
-  `design/design-source.html`. When in doubt about a value, grep it there.
-- **Goal of phase 1 (done):** pixel-match the design at 1440px desktop, using mock data.
-- **Next phases:** live integrations (see Roadmap).
+- **Approved design (current): v2** — `design/Bionda_Dashboard_v2.dc.html`
+  (readable source; opens in a browser next to `design/support.js`, the design
+  tool runtime extracted from the v1 export). v2 = v1 + section 06 "CDS on
+  LinkedIn" (+ sections renumbered 07–09, sidebar item, "Start" scrolls to the
+  first task card at -110px with a stronger glow). v1 for reference:
+  `design/Bionda_Dashboard.html` (bundle) + `design/design-source.html`.
+  When in doubt about a value, grep the v2 file.
+- **Phase 1 (done):** pixel-match the design at 1440px desktop, using mock data.
+- **Phase 2 (done):** responsive — tablet and phone layouts (no design for these; ours).
+- **Phase 3 (in progress):** live integrations. **ClickUp is live** (token in
+  Vercel). **LinkedIn is built** — waiting for LinkedIn to approve the CDS app's
+  Community Management API (Development tier) request; then env vars + Upstash
+  + one-time "connect". **Freshdesk (CDS) is built** — goes live once
+  `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` are set in Vercel. Calendar still
+  shows sample data.
 
 ## Stack
 
@@ -49,9 +59,16 @@ npm run lint         # eslint (must be clean)
 npm run typecheck    # tsc --noEmit
 npm run compare      # needs `npm start` running; diffs app vs design at 1440px
 node scripts/compare-design.cjs 1800 400   # + side-by-side crop of a band → .compare/crop.png
+npm run shoot:mobile # needs `npm start`; iPhone/360px/tablet screenshots + overflow check → .compare/mobile/
+npm test             # vitest: ClickUp mapping + end-to-end loader against a fake ClickUp
+npm run fake:linkedin # fake LinkedIn (OAuth + API) on :4020 — client cid/csecret; with
+                     #   LINKEDIN_CLIENT_ID=cid LINKEDIN_CLIENT_SECRET=csecret
+                     #   LINKEDIN_API_URL=http://localhost:4020/rest LINKEDIN_OAUTH_URL=http://localhost:4020/oauth/v2
+npm run fake:clickup # fake ClickUp API on :4010 (token pk_test) for local demos:
+                     #   CLICKUP_API_TOKEN=pk_test CLICKUP_API_URL=http://localhost:4010 npm run dev
 ```
 
-`?at=HH:MM` in the URL pins the focus-dial clock (e.g. `/?at=09:37`).
+`?at=HH:MM` in the URL pins the time of day, in Curaçao time (e.g. `/?at=09:37`).
 If `next start` serves 500s for CSS/JS chunks after a rebuild, kill the old
 server (`pkill -f next-server`), `rm -rf .next`, rebuild, restart.
 
@@ -62,28 +79,38 @@ src/app/layout.tsx            fonts + <html>
 src/app/page.tsx              composes the page (sidebar + main column)
 src/app/globals.css           design tokens (@theme), base, component classes, keyframes
 src/data/types.ts             domain types = contract for future API adapters
-src/data/brief.ts             all mock data (copied verbatim from the design)
-src/data/live.ts              server loader ("use cache", 1 min): live sources where configured, mock fallback
-src/data/support-metrics.ts   pure Freshdesk tickets/agents → SupportTeam + Check (SLA rules documented there)
-src/lib/freshdesk.ts          read-only Freshdesk API v2 client (env FRESHDESK_DOMAIN / FRESHDESK_API_KEY)
+src/data/brief.ts             sample data (verbatim from the design) → `mockBrief`
+src/server/brief.ts           getBriefData(): 'use cache' + cacheLife("brief") — sample brief
+                              with each live integration patched in; failures fall back
+src/server/clickup/           api.ts (client) · adapt.ts (pure mapping, tested) · index.ts (loader + env config)
+src/server/freshdesk/         api.ts (client) · adapt.ts (pure metrics, tested) · index.ts (loader + env config)
+src/server/linkedin/          config · oauth · api (client) · adapt (pure, tested) · index (loader, connect)
+                              · routes (helpers for the two API routes)
+src/server/store.ts           key-value store: Upstash Redis on Vercel, .data/store.json locally
+src/app/api/linkedin/{connect,callback}/route.ts   one-time OAuth "Allow LinkedIn" flow
+src/app/api/health/route.ts   GET /api/health — integration states + counts (no secrets)
+src/test/                     ClickUp fixtures, fake ClickUp server, test stubs
 src/lib/tones.ts              semantic tones {fg, tint}: red/blue/amber/mint/grey
-src/lib/derive.ts             pure helpers (decisions list, time formatting)
+src/lib/derive.ts             pure helpers (decisions list, duration formatting)
+src/lib/time.ts               Curaçao business clock (all displayed times go through it)
 src/components/ui/primitives  Pill, PillRow, Eyebrow, SectionHeader, Section, Field
 src/components/dashboard/     one file per page block:
   BriefProvider   state + actions (done/later, approvals, nudges, open panels, energy loop)
   Background      fixed aurora/grid/noise backdrop
-  Sidebar         sticky nav with scroll-spy and live counts
+  Sidebar         nav w/ scroll-spy + live counts: fixed sidebar ≥lg, top bar + drawer <lg
   Hero, FocusDial greeting + 07:00–19:00 day dial
   EnergySection   "N things pulling → one direction" animated SVG
   SummaryCards    3 summary cards + business pulse strip
   NeedsSection    01 needs-you cards + today's calendar w/ meeting prep
   WaitingSection  02 · ProjectsSection 03 · ClientsSection 04 (renewal runway)
-  ContentSection  05 week list / December month grid · SupportSection 06
-  DecisionsSection 07 · EverythingElseSection 08 + closing line
+  ContentSection  05 week list / December month grid
+  LinkedInSection 06 "<page> on LinkedIn": KPIs, followers/week chart, what's working, post ranking
+  SupportSection 07 · DecisionsSection 08 · EverythingElseSection 09 + closing line
 ```
 
 Section anchors (used by nav + scroll-spy): `#top #a-needs #a-waiting
-#a-projects #a-clients #a-content #a-support #a-decisions #a-else`.
+#a-projects #a-clients #a-content #a-linkedin #a-support #a-decisions #a-else`;
+need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
 
 ## Design rules (important — these are what keep it pixel-exact)
 
@@ -108,14 +135,30 @@ Section anchors (used by nav + scroll-spy): `#top #a-needs #a-waiting
 7. Anything that reads the clock / `window` runs in `useEffect` (SSR-safe, and
    Next 16 Cache Components is on). Don't call `setState` synchronously in an
    effect body (lint rule) — use a timer/callback.
-8. Desktop first (target 1440×900). Don't break the existing fluid `clamp()` /
-   `auto-fit` behaviour, but mobile polish is a later phase.
+8. **Responsive.** Desktop (`lg`, ≥1024px) must stay pixel-identical to the
+   design — put every responsive change behind an unprefixed/`sm:`/`max-sm:`
+   value whose `lg` result is the design value, then re-run `npm run compare`.
+   Below `lg`: sidebar → fixed 60px top bar + slide-in drawer (`MobileBar` in
+   Sidebar.tsx), main gets `pt-[84px]`, sections `scroll-mt-[84px]`, 16px side
+   gutters, 64px section gap. Below `sm` (<640px): energy labels become chips,
+   support table becomes per-agent cards, coverage rows stack, renewal runway
+   and December grid scroll sideways inside their cards. Nothing may make the
+   page itself scroll sideways (`npm run shoot:mobile` reports overflow).
+9. **Time zone: everything is Curaçao time** (`America/Curacao`, Willemstad,
+   UTC−4, no DST) — the client lives there. Never use `getHours()`,
+   `toLocaleString()` without `timeZone`, or other device-local time. Use
+   `src/lib/time.ts`: `useBusinessNow()` for live values, `formatBusinessTime()`
+   for API timestamps (UTC ISO → Curaçao HH:MM), `dateLine()` for the header.
+   Server/first paint use `REFERENCE_TIME` (Mon 23 Nov 2026 09:37) to avoid
+   hydration mismatches; the live clock takes over after mount.
+10. The sidebar is `position: fixed` (not sticky) and `html` has
+   `overscroll-behavior: none` — the user explicitly wants it to never move.
 
 ## How to work here
 
 - Before finishing any UI change: `npm run lint && npm run typecheck && npm run build`,
-  then `npm start` + `npm run compare`. Expected: same total height as the design
-  (9289px at 1440), sections within ±1px, pixel diff < 1%. Look at
+  then `npm start` + `npm run compare` + `npm run shoot:mobile` (look at the sheets). Expected vs design v2:
+  total height 10701 (app 10700), sections within ±1px, pixel diff < 1%. Look at
   `.compare/diff.png` / a crop for anything new.
 - Interactive parity was verified by clicking the same controls on both pages
   (Mark done, Later today, Nudge, Approve, Ask for changes, project & meeting
@@ -123,12 +166,68 @@ Section anchors (used by nav + scroll-spy): `#top #a-needs #a-waiting
   (`class Component` at the bottom holds the original logic).
 - Keep data out of components: add/modify fields in `src/data/types.ts` +
   `src/data/brief.ts`; components consume them.
-- Git: develop on the branch the session specifies; small, descriptive commits.
+- Git: **`main` is production** (Vercel deploys it). The user approved pushing
+  finished, verified work straight to `main`; small, descriptive commits.
 - **Never put AI/assistant names in anything pushed to GitHub** — no
   "Co-Authored-By"/session trailers in commit messages, no assistant name as
   git author, no mentions in code, comments or docs. Commit as
   `nazmulhuda743 <nazmulhuda743@users.noreply.github.com>`.
 - The user prefers concise updates and an honest status (what's verified, what isn't).
+
+## Data & integrations
+
+- Flow: `page.tsx` (server) → `getBriefData()` → `<BriefProvider data>` →
+  client components read `useBrief().data`. Server components get props.
+  Contract: `BriefData` in `src/data/types.ts`. Data must be serializable.
+- Cache profile `brief` in `next.config.ts`: stale 60s, revalidate 120s,
+  expire 1h — page and `/api/health` are prerendered and refreshed in the
+  background every ~2 min (on Vercel too).
+- **Secrets only in env vars, read only in `src/server/**`** (`import "server-only"`).
+  Env vars: see `.env.example`. Never log or return tokens.
+- Each integration replaces only its own items in the sample brief (e.g. needs
+  whose `source` starts with "ClickUp"); others stay sample until connected.
+  Sidebar "Sources · live" dot: mint = live/sample, amber "retrying" = failed
+  (page still renders sample data). Hover shows which.
+- **ClickUp mapping** (`adapt.ts`, agreed with the user — confirm against the
+  client's real workspace):
+  Needs you = open tasks assigned to me due ≤ end of today (Curaçao);
+  Waiting = open tasks I created, assigned to others (+ closed <24h → Delivered);
+  Projects = Lists (or Folders via `CLICKUP_PROJECT_LEVEL`) with open work or
+  activity in 7 days, grouped by Space, max 12; health from the List status
+  text if set, else derived (≥3 overdue, or ≥2 and >25% → risk; mine due ≤7d →
+  needs you; 1 overdue → watch); Decided = tasks tagged `decision` done in the
+  last 7 days; Team card = open / overdue / closed-7d.
+  ~20 API calls per refresh (ClickUp limit: 100/min).
+- Still to do for ClickUp: write actions (Mark done → close task, Nudge →
+  comment) and tuning on real data.
+- **Freshdesk** (CDS account only; YamaMi support stays sample): tickets updated
+  in the last 30 days (`include=stats`, ≤10 pages) + agents → the "CDS support"
+  card in 07, the summary line above it (computed from both team cards) and
+  the "Freshdesk · CDS" check in 09. Rules (in `adapt.ts`): Within SLA = first
+  reply by `fr_due_by` for tickets created in 7 days (undecided ones skipped);
+  open = status not 4/5; overdue = open past `due_by`; daily bars by Curaçao
+  day; agent slips below 95%. The card's note lists the most overdue tickets
+  ("Live" tag) — the design's hand-written notes can't come from the API.
+  ~2–12 calls per refresh (Freshdesk limits are per minute, ≥50). Key is the
+  user's "Tickets" API key (Basic auth, password "X"). Not yet checked against
+  the real account. The CRM and Conversations keys exist but aren't used yet
+  (CRM could feed Key clients: contract value + renewal dates).
+- **LinkedIn** (company page only — personal profiles/drafts aren't available
+  via API): CDS developer app "CDS Executive Dashboard" (client id
+  86wvgkratkxrum), Community Management API Development tier requested
+  2026-11-27 (legal name Caribglobal Data Services B.V., Caracasbaaiweg 199-A,
+  Willemstad, Curaçao). Flow: sidebar "connect" → /api/linkedin/connect →
+  LinkedIn → /api/linkedin/callback → token in store (TOFU: later reconnects
+  must be admin of the same page, or LINKEDIN_ORGANIZATION_ID). Data → section
+  06 (sample from design v2 until connected): followers (networkSizes), weekly
+  follower gains ×12 (follower statistics, WEEK), daily page stats ×60 days
+  (share statistics, DAY) for "last 30 vs the 30 before", page posts (≤100,
+  published, last 60 days) + per-post lifetime stats and format. Summary
+  sentence and "What's working" insights are computed from the numbers
+  (`adapt.ts`); the "Next week" tip only exists in the sample (needs a content
+  plan). Also the "Posting" check card. ~8 calls per refresh, at most every 30
+  min (snapshot in store) ≈ 384 calls/day < 500 dev-tier limit. Access tokens last 60 days; refresh tokens may not be
+  granted → sidebar shows "reconnect" a week before expiry.
 
 ## Known, accepted differences from the design export
 
@@ -139,18 +238,12 @@ Section anchors (used by nav + scroll-spy): `#top #a-needs #a-waiting
 ## Roadmap
 
 1. ✅ Desktop pixel-match with mock data.
-2. Data adapters behind `src/data/types.ts`. **Freshdesk (CDS) done**: set
-   `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` in `.env.local` (see `.env.example`);
-   it feeds the CDS card in 06 Support, the support summary and the CDS check in 08.
-   Without a key, or on any API error, the page shows mock data (error is logged).
-   Not yet verified against the real account (key never shared with the cloud session).
-   Still mock: YamaMi support, Freshdesk escalations in 01 Needs you, client
-   ticket signals in 04. Freshworks CRM + Conversations keys exist (not wired yet).
-   Remaining: ClickUp (API
-   token), Google Calendar (OAuth) — via Next route handlers / server code,
+2. Data adapters behind `src/data/types.ts`: ✅ ClickUp (API token), ✅ Freshdesk
+   CDS (API key; YamaMi + escalations in "Needs you" + client ticket signals
+   still sample), Google Calendar (OAuth) — via Next route handlers / server code,
    secrets in env vars, never in the client. LinkedIn: the API doesn't expose
    another person's scheduled posts easily — likely needs a scheduler tool
    (e.g. the team's social tool) or manual input; decide with the user first.
 3. Real actions (Mark done → ClickUp/Freshdesk updates, Approve → post status),
    persistence of local state.
-4. Responsive / mobile pass.
+4. ✅ Responsive / mobile pass.

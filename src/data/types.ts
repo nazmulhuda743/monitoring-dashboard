@@ -6,7 +6,7 @@ import type { ToneName } from "@/lib/tones";
 
 export type SourceName = "Freshdesk" | "ClickUp" | "LinkedIn" | "Calendar";
 
-export type NeedId = "telecom" | "board" | "linkedin" | "pricing";
+export type NeedId = string;
 export type NeedStatus = "done" | "later";
 
 export interface Need {
@@ -21,6 +21,19 @@ export interface Need {
   title: string;
   why: string;
   cta: string;
+  /** Link the main button opens (e.g. the ClickUp task). */
+  url?: string;
+  /** Past due → counted as "overdue" in the summary card. */
+  overdue: boolean;
+  /** Bar color in the summary card. */
+  color: string;
+  /** Arrow/label color in the energy visual (defaults to `color`). */
+  energyColor?: string;
+  /**
+   * What "Decided this week" shows when this is marked done.
+   * `undefined` → a generic line; `null` → nothing.
+   */
+  decision?: Omit<Decision, "day"> | null;
 }
 
 export type MeetingKind = "n" | "focus" | "flag" | "lunch";
@@ -57,13 +70,15 @@ export interface WaitingItem {
   due: string;
   s: WaitState;
   label: string;
+  url?: string;
+  /** Label in the energy visual while this is late and not nudged. */
+  energyLabel?: string;
 }
 
 export type ProjectStatus = "risk" | "you" | "watch" | "ok";
 
 export interface Project {
   id: string;
-  co: "CDS" | "YamaMi";
   s: ProjectStatus;
   name: string;
   line: string;
@@ -73,6 +88,13 @@ export interface Project {
   updated: string;
   latest: string;
   items: string[];
+  url?: string;
+}
+
+export interface ProjectGroup {
+  /** Company / ClickUp space, e.g. "Caribglobal Data Services". */
+  label: string;
+  items: Project[];
 }
 
 export type ClientHealth = "risk" | "watch" | "ok";
@@ -151,4 +173,92 @@ export interface Check {
   verdict: string;
   ok: boolean;
   metrics: { v: string; k: string }[];
+}
+
+export interface Pull {
+  /** Color */
+  c: string;
+  /** Label */
+  t: string;
+}
+
+export interface SourceInfo {
+  name: SourceName;
+  /** Last sync, Curaçao "HH:MM". */
+  t: string;
+  /**
+   * live = real data · mock = sample data (not configured) ·
+   * error = failed, showing sample data · setup = configured but needs a
+   * one-time action (e.g. "Connect LinkedIn"); see `action`.
+   */
+  state: "live" | "mock" | "error" | "setup";
+  /** Shown instead of the time when there is something to do. */
+  action?: { label: string; href: string; hint: string };
+}
+
+export interface LinkedInKpi {
+  k: string; // "Followers"
+  v: string; // "8,412"
+  d: string; // "+387"
+  dk: string; // "+4.8% in 30 days"
+  tone: ToneName;
+}
+
+export interface LinkedInRow {
+  id: string;
+  title: string;
+  /** "Wed 18 Nov" (Curaçao) */
+  date: string;
+  /** "Carousel" · "Image" · "Video" · "Document" · "Text" · … */
+  format: string;
+  url?: string;
+  /** Epoch ms (for the 7-day "Posting" card) */
+  publishedAt: number;
+  impressions: number;
+  reactions: number;
+  comments: number;
+  reposts: number;
+  /** Engagement rate in percent, e.g. 7.8 */
+  rate: number;
+}
+
+/** Section 06 "<page> on LinkedIn": company page analytics, last 30 days vs the 30 before. */
+export interface LinkedInSummary {
+  page: { name: string; label: string; url: string; followers: number | null; growthPct: number | null };
+  /** Curaçao "HH:MM" of the last LinkedIn sync. */
+  syncedAt: string;
+  /** "Growing, and faster." + the rest of the sentence. */
+  lead: string;
+  summary: string;
+  kpis: LinkedInKpi[];
+  /** New followers per week, oldest first (12); label "" = no axis label. */
+  weeks: { v: number; l: string }[];
+  /** Last 4 weeks vs the 4 before. */
+  pace: { last: number; before: number };
+  works: { t: string; d: string }[];
+  /** Optional tip about upcoming posts (needs a content plan). */
+  next?: string;
+  /** "Best this quarter" / "Best this month" */
+  bestLabel: string;
+  /** Page engagement rate (percent) — posts at/above it are mint. */
+  avgRate: number;
+  posts: LinkedInRow[];
+}
+
+/** Everything the page renders that comes from an integration. */
+export interface BriefData {
+  needs: Need[];
+  waiting: WaitingItem[];
+  /** Override for the pills above "Waiting on others" (derived when absent). */
+  waitingPills?: { t: string; tone: ToneName }[];
+  projectGroups: ProjectGroup[];
+  pastDecisions: Decision[];
+  checks: Check[];
+  sources: SourceInfo[];
+  /** Extra threads in the energy visual (after needs, posts and late hand-offs). */
+  otherPulls: Pull[];
+  /** Section 06: LinkedIn company page analytics (sample until connected). */
+  linkedin: LinkedInSummary;
+  /** Section 07: support teams (CDS live from Freshdesk when connected). */
+  support: { summary: { lead: string; text: string }; teams: SupportTeam[] };
 }

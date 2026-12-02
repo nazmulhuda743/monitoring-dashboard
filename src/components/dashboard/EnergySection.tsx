@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactElement } from "react";
-import { needColor, otherPulls, posts } from "@/data/brief";
+import { posts } from "@/data/brief";
 import { Eyebrow } from "@/components/ui/primitives";
 import { useBrief } from "./BriefProvider";
 
@@ -83,6 +83,7 @@ function EnergyVisual({ pulls, focus }: { pulls: Pull[]; focus: boolean }) {
     labels.push(
       <text
         key={`l${i}`}
+        className="max-sm:hidden"
         x={(CX + dx).toFixed(1)}
         y={(CY - dy).toFixed(1)}
         fill={pulls[i].c}
@@ -148,15 +149,16 @@ function EnergyVisual({ pulls, focus }: { pulls: Pull[]; focus: boolean }) {
 const TITLE = "m-0 text-[clamp(28px,3.8vw,48px)] leading-[1.06] font-semibold tracking-[-.045em] text-balance text-fg-strong";
 
 export function EnergySection() {
-  const { active, postDecision, nudged, focus, goStart } = useBrief();
+  const { data, active, postDecision, nudged, focus, goStart } = useBrief();
 
-  // The energy visual uses a slightly brighter grey than the summary bars.
-  const pulls: Pull[] = active.map((n) => ({ c: n.id === "pricing" ? "#C9D0D6" : needColor[n.id], t: n.energyLabel }));
+  const pulls: Pull[] = active.map((n) => ({ c: n.energyColor ?? n.color, t: n.energyLabel }));
   posts.forEach((p) => {
     if (p.energyLabel && !postDecision[p.id]) pulls.push({ c: "#6FA4FA", t: p.energyLabel });
   });
-  if (!nudged.w1) pulls.push({ c: "#F26B5E", t: "Cash forecast · late" });
-  pulls.push(...otherPulls);
+  data.waiting.forEach((w) => {
+    if (w.s === "late" && !nudged[w.id]) pulls.push({ c: "#F26B5E", t: w.energyLabel ?? `${w.what.slice(0, 18)} · late` });
+  });
+  pulls.push(...data.otherPulls);
   const shown = pulls.slice(0, 16);
   const n = shown.length;
   const essential = active[0]?.title ?? "Protect the focus block for next quarter";
@@ -206,6 +208,22 @@ export function EnergySection() {
       </div>
       <div className="relative aspect-[1000/470] w-full max-w-[1000px]">
         <EnergyVisual pulls={shown} focus={focus} />
+      </div>
+      {/* Phones: SVG labels would be ~8px, so list the threads as chips instead. */}
+      <div
+        className="relative mt-2 mb-1 flex flex-wrap justify-center gap-1.5 transition-opacity duration-700 sm:hidden"
+        style={{ opacity: focus ? 0.35 : 1 }}
+      >
+        {shown.map((p, i) => (
+          <span
+            key={p.t}
+            className="flex items-center gap-1.5 rounded-full border border-white/8 px-2.5 py-1 text-[11.5px] font-medium"
+            style={{ color: p.c, background: "rgba(255,255,255,.03)", opacity: focus && i > 0 ? 0.5 : 1 }}
+          >
+            <span className="size-1.5 rounded-full" style={{ background: p.c }} />
+            {p.t}
+          </span>
+        ))}
       </div>
       <span className="relative flex items-center gap-2 font-mono text-[11px] font-medium tracking-[.08em] uppercase transition-colors duration-[.6s]" style={{ color: modeFg }}>
         <span className="size-1.5 rounded-full transition-[background] duration-[.6s]" style={{ background: modeFg }} />

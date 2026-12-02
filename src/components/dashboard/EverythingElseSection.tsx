@@ -1,12 +1,12 @@
-import { profile } from "@/data/brief";
 import type { Check } from "@/data/types";
 import { T } from "@/lib/tones";
 import { Eyebrow, Section, SectionHeader } from "@/components/ui/primitives";
+import { NextBrief } from "./NextBrief";
 
 export function EverythingElseSection({ checks, showMetrics = true }: { checks: Check[]; showMetrics?: boolean }) {
   return (
     <Section id="a-else">
-      <SectionHeader num="08" title="Everything else" meta="Checked for you overnight" />
+      <SectionHeader num="09" title="Everything else" meta="Checked for you overnight" />
       <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))" }}>
         {checks.map((c) => {
           const tone = c.ok ? T.mint : T.amber;
@@ -41,7 +41,7 @@ export function EverythingElseSection({ checks, showMetrics = true }: { checks: 
           <br />
           <span className="text-mint">The rest can wait until tomorrow.</span>
         </span>
-        <Eyebrow>{profile.nextBrief}</Eyebrow>
+        <NextBrief />
       </div>
     </Section>
   );

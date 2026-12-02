@@ -1,12 +1,12 @@
 "use client";
 
-import { calendarFooter, needs, schedule } from "@/data/brief";
+import { calendarFooter, schedule } from "@/data/brief";
 import { T } from "@/lib/tones";
 import { Field, Pill, Section, SectionHeader } from "@/components/ui/primitives";
 import { useBrief } from "./BriefProvider";
 
 const CARD_SHADOW = "inset 0 1px 0 rgba(255,255,255,.055),0 30px 70px -40px rgba(0,0,0,.85)";
-const FLASH_SHADOW = "0 0 0 2px rgba(31,224,160,.7),0 0 70px -10px rgba(31,224,160,.65)";
+const FLASH_SHADOW = "0 0 0 2px #1FE0A0,0 0 90px -6px rgba(31,224,160,.75),inset 0 0 70px -24px rgba(31,224,160,.45)";
 
 function CalendarCard() {
   const { meetingOpen, toggleMeeting } = useBrief();
@@ -65,7 +65,8 @@ function CalendarCard() {
 }
 
 export function NeedsSection() {
-  const { active, needStatus, setNeed, flash } = useBrief();
+  const { data, active, needStatus, setNeed, flash } = useBrief();
+  const needs = data.needs;
   const doneN = needs.filter((n) => needStatus[n.id] === "done").length;
   const laterN = needs.filter((n) => needStatus[n.id] === "later").length;
   const meta = doneN || laterN ? `${doneN} done · ${laterN} later · ${active.length} left` : "Ordered by urgency · from Freshdesk, ClickUp, LinkedIn and your calendar";
@@ -81,7 +82,8 @@ export function NeedsSection() {
             return (
               <article
                 key={n.id}
-                className="glass flex flex-col gap-2 overflow-hidden px-6 py-[22px] transition-[border-color,box-shadow] duration-300 hover:border-white/14"
+                id={`need-${i}`}
+                className="scroll-mt-[110px] glass flex flex-col gap-2 overflow-hidden px-6 py-[22px] transition-[border-color,box-shadow] duration-300 hover:border-white/14"
                 style={{ boxShadow: i === 0 && flash ? FLASH_SHADOW : CARD_SHADOW, transitionDuration: ".3s,.6s" }}
               >
                 <span className="absolute top-0 right-6 left-6 h-px" style={{ background: `linear-gradient(90deg,transparent,${tone.fg},transparent)` }} />
@@ -95,7 +97,13 @@ export function NeedsSection() {
                 <h3 className="m-0 mt-1 text-[20px] leading-[1.3] font-semibold tracking-[-.025em] text-pretty">{n.title}</h3>
                 <p className="m-0 max-w-[68ch] text-[14px] leading-[1.6] text-pretty text-muted">{n.why}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  <button className="btn-primary">{n.cta}</button>
+                  {n.url ? (
+                    <a className="btn-primary text-mint-ink! hover:text-mint-ink!" href={n.url} target="_blank" rel="noreferrer">
+                      {n.cta}
+                    </a>
+                  ) : (
+                    <button className="btn-primary">{n.cta}</button>
+                  )}
                   <button className="btn-outline" onClick={() => setNeed(n.id, "done")}>Mark done</button>
                   <button className="btn-text" onClick={() => setNeed(n.id, "later")}>Later today</button>
                 </div>
