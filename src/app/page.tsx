@@ -36,7 +36,7 @@ export default async function MorningBrief() {
               <ClientsSection />
               <ContentSection />
               <LinkedInSection />
-              <SupportSection />
+              <SupportSection support={data.support} />
               <DecisionsSection />
               <EverythingElseSection checks={data.checks} />
             </div>

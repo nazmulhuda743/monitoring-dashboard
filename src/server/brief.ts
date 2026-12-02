@@ -5,6 +5,8 @@ import { mockBrief } from "@/data/brief";
 import type { BriefData, SourceInfo } from "@/data/types";
 import { formatBusinessTime } from "@/lib/business-time";
 import { clickUpConfigFromEnv, loadClickUp } from "./clickup";
+import { freshdeskConfigFromEnv, loadFreshdesk } from "./freshdesk";
+import { summarizeSupport } from "./freshdesk/adapt";
 import { mapLinkedInCheck } from "./linkedin/adapt";
 import { linkedInConfigFromEnv, loadLinkedIn } from "./linkedin";
 import { getStore } from "./store";
@@ -50,6 +52,20 @@ export async function buildBrief(now: number, env: Record<string, string | undef
     } catch (err) {
       console.error("[brief] ClickUp failed, showing sample data:", err instanceof Error ? err.message : err);
       setSource("ClickUp", { state: "error" });
+    }
+  }
+  const fdCfg = freshdeskConfigFromEnv(env);
+  if (fdCfg) {
+    try {
+      const fd = await loadFreshdesk(fdCfg, now);
+      // Live CDS card replaces the sample one; YamaMi support stays sample.
+      const teams = data.support.teams.map((tm) => (tm.label === "CDS support" ? fd.team : tm));
+      data.support = { teams, summary: summarizeSupport(teams) };
+      data.checks = data.checks.map((c) => (c.source === "Freshdesk · CDS" ? fd.check : c));
+      setSource("Freshdesk", { state: "live", t: formatBusinessTime(new Date(now)) });
+    } catch (err) {
+      console.error("[brief] Freshdesk failed, showing sample data:", err instanceof Error ? err.message : err);
+      setSource("Freshdesk", { state: "error" });
     }
   }
   const li = linkedInConfigFromEnv(env);

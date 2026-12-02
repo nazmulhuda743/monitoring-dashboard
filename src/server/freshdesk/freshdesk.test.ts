@@ -1,0 +1,136 @@
+import { createServer, type Server } from "node:http";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { mockBrief } from "@/data/brief";
+import { buildBrief } from "../brief";
+import { buildSupportTeam, fmtHM, summarizeSupport } from "./adapt";
+import type { FdAgent, FdTicket } from "./api";
+
+// Wednesday 2 Dec 2026, 10:00 in Curaçao (UTC−4).
+const NOW = Date.parse("2026-12-02T14:00:00Z");
+const H = 3_600_000;
+const iso = (t: number) => new Date(t).toISOString();
+const stats = (first: number | null, resolved: number | null = null) => ({
+  first_responded_at: first == null ? null : iso(first),
+  resolved_at: resolved == null ? null : iso(resolved),
+  closed_at: null,
+});
+const ticket = (id: number, o: Partial<FdTicket>): FdTicket => ({
+  id, subject: `Ticket ${id}`, status: 2, priority: 1, responder_id: 1, group_id: null, company_id: null,
+  created_at: iso(NOW), updated_at: iso(NOW), due_by: iso(NOW + 24 * H), fr_due_by: null, ...o,
+});
+
+const TICKETS: FdTicket[] = [
+  // Replied in 30 min (on time), resolved after 5 h.
+  ticket(1, { created_at: iso(NOW - 30 * H), fr_due_by: iso(NOW - 29 * H), status: 4, stats: stats(NOW - 29.5 * H, NOW - 25 * H) }),
+  // Replied 3 h after the deadline; still open and past due → overdue.
+  ticket(2, { created_at: iso(NOW - 10 * H), fr_due_by: iso(NOW - 9 * H), due_by: iso(NOW - H), responder_id: 2, stats: stats(NOW - 6 * H) }),
+  // No reply yet, not due yet → not counted in SLA.
+  ticket(3, { created_at: iso(NOW - 0.5 * H), fr_due_by: iso(NOW + 0.5 * H), responder_id: 2, stats: stats(null) }),
+  // No reply and past the deadline → missed.
+  ticket(4, { created_at: iso(NOW - 5 * H), fr_due_by: iso(NOW - 4 * H), responder_id: 2, stats: stats(null) }),
+  // Created 20 days ago, still open: counts as open, not in this week's metrics.
+  ticket(5, { created_at: iso(NOW - 480 * H), fr_due_by: iso(NOW - 479 * H), stats: stats(NOW - 479.8 * H) }),
+];
+const AGENTS: FdAgent[] = [
+  { id: 1, contact: { name: "Kevin Marte", job_title: "Team lead" } },
+  { id: 2, contact: { name: "Carlos Núñez", job_title: "Support engineer" } },
+];
+
+describe("buildSupportTeam", () => {
+  const { team, check } = buildSupportTeam({ label: "CDS support", tickets: TICKETS, agents: AGENTS, now: NOW });
+
+  it("counts open, overdue, SLA and reply/solve times", () => {
+    expect(team.headline).toBe("4 open · 1 overdue");
+    expect(team.metrics).toEqual([
+      { k: "Within SLA", v: "33%", tone: "amber" }, // 1 of 3 decided tickets
+      { k: "Avg 1st reply", v: "2h15" }, // (0h30 + 4h00) / 2
+      { k: "Avg to solve", v: "5h00" },
+      { k: "Overdue", v: "1", tone: "amber" },
+    ]);
+    expect(team.note).toBe("Most overdue: #2 Ticket 2.");
+  });
+
+  it("buckets the daily SLA bars by Curaçao calendar day", () => {
+    expect(team.trendDays).toEqual(["T", "F", "S", "S", "M", "T", "W"]);
+    expect(team.trend).toEqual([100, 100, 100, 100, 100, 100, 0]); // Tue: #1 met · Wed: #2, #4 missed
+  });
+
+  it("builds one row per agent, busiest first, flagging who slips", () => {
+    expect(team.agents.map((a) => [a.name, a.open, a.solved, a.firstReply, a.sla, a.status, a.sub])).toEqual([
+      ["Carlos Núñez", 3, 0, "4h00", 0, "slip", "1 overdue"],
+      ["Kevin Marte", 1, 1, "0h30", 100, "ok", "Team lead"],
+    ]);
+    expect(team.status).toBe("1 person slipping");
+  });
+
+  it("feeds the CDS card in Everything else", () => {
+    expect(check).toMatchObject({ source: "Freshdesk · CDS", ok: false, verdict: "33% answered on time. 1 overdue; details in Support team." });
+  });
+
+  it("formats durations like the design", () => {
+    expect(fmtHM(72 * 60_000)).toBe("1h12");
+    expect(fmtHM(NaN)).toBe("–");
+  });
+
+  it("summarizes across teams", () => {
+    expect(summarizeSupport(mockBrief.support.teams)).toEqual({
+      lead: "Mostly on time.",
+      text: "97% of tickets across both teams were answered within SLA. 1 person is behind.",
+    });
+  });
+});
+
+// ---- End to end: buildBrief against a fake Freshdesk API ----
+
+const KEY = "fd_test_key";
+let server: Server;
+let url = "";
+const calls: string[] = [];
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    calls.push(req.url ?? "");
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (req.headers.authorization !== `Basic ${Buffer.from(`${KEY}:X`).toString("base64")}`) return send(401, { code: "invalid_credentials" });
+    const u = new URL(req.url ?? "/", "http://x");
+    if (u.pathname === "/api/v2/tickets") return send(200, u.searchParams.get("page") === "1" ? TICKETS : []);
+    if (u.pathname === "/api/v2/agents") return send(200, AGENTS);
+    send(404, {});
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const addr = server.address();
+  url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+});
+afterAll(() => server.close());
+
+const env = (key = KEY) => ({ FRESHDESK_DOMAIN: "caribglobaldataservices.freshdesk.com", FRESHDESK_API_KEY: key, FRESHDESK_API_URL: url });
+
+describe("buildBrief with Freshdesk", () => {
+  it("replaces only the CDS support card and check", async () => {
+    const d = await buildBrief(NOW, env());
+    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([
+      ["CDS support", "4 open · 1 overdue"],
+      ["YamaMi support", "21 open · 1 overdue"], // still sample
+    ]);
+    expect(d.support.summary.text).toBe("66% of tickets across both teams were answered within SLA. 1 person is behind.");
+    expect(d.checks.find((c) => c.source === "Freshdesk · CDS")?.metrics[0]).toEqual({ v: "4", k: "open" });
+    expect(d.checks.find((c) => c.source === "Freshdesk · YamaMi")).toEqual(mockBrief.checks.find((c) => c.source === "Freshdesk · YamaMi"));
+    expect(d.sources.find((s) => s.name === "Freshdesk")).toEqual({ name: "Freshdesk", t: "10:00", state: "live" });
+    expect(calls.some((c) => c.includes("updated_since=2026-11-02T14%3A00%3A00Z") && c.includes("include=stats"))).toBe(true);
+  });
+
+  it("on a wrong key keeps the sample support data and marks Freshdesk as error", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = await buildBrief(NOW, env("wrong"));
+    expect(d.support).toEqual(mockBrief.support);
+    expect(d.sources.find((s) => s.name === "Freshdesk")?.state).toBe("error");
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("Freshdesk failed"), expect.stringContaining("401"));
+    err.mockRestore();
+  });
+
+  it("without settings shows the sample brief", async () => {
+    expect((await buildBrief(NOW, {})).support).toEqual(mockBrief.support);
+  });
+});

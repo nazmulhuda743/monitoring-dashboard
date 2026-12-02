@@ -152,6 +152,8 @@ export interface SupportTeam {
   tone: ToneName;
   metrics: { k: string; v: string; tone?: ToneName }[];
   trend: number[];
+  /** Day letters under the trend bars (oldest first). Defaults to the design's. */
+  trendDays?: string[];
   agents: SupportAgent[];
   noteTag: string;
   note: string;
@@ -257,4 +259,6 @@ export interface BriefData {
   otherPulls: Pull[];
   /** Section 06: LinkedIn company page analytics (sample until connected). */
   linkedin: LinkedInSummary;
+  /** Section 07: support teams (CDS live from Freshdesk when connected). */
+  support: { summary: { lead: string; text: string }; teams: SupportTeam[] };
 }

@@ -368,4 +368,5 @@ export const mockBrief: BriefData = {
   sources,
   otherPulls,
   linkedin: linkedinSample,
+  support: { summary: supportSummary, teams: supportTeams },
 };

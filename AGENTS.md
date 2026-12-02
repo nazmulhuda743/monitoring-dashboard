@@ -34,7 +34,9 @@ support doing, what did I decide, and is everything else fine.
 - **Phase 3 (in progress):** live integrations. **ClickUp is live** (token in
   Vercel). **LinkedIn is built** — waiting for LinkedIn to approve the CDS app's
   Community Management API (Development tier) request; then env vars + Upstash
-  + one-time "connect". Freshdesk and Calendar still show sample data.
+  + one-time "connect". **Freshdesk (CDS) is built** — goes live once
+  `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` are set in Vercel. Calendar still
+  shows sample data.
 
 ## Stack
 
@@ -81,6 +83,7 @@ src/data/brief.ts             sample data (verbatim from the design) → `mockBr
 src/server/brief.ts           getBriefData(): 'use cache' + cacheLife("brief") — sample brief
                               with each live integration patched in; failures fall back
 src/server/clickup/           api.ts (client) · adapt.ts (pure mapping, tested) · index.ts (loader + env config)
+src/server/freshdesk/         api.ts (client) · adapt.ts (pure metrics, tested) · index.ts (loader + env config)
 src/server/linkedin/          config · oauth · api (client) · adapt (pure, tested) · index (loader, connect)
                               · routes (helpers for the two API routes)
 src/server/store.ts           key-value store: Upstash Redis on Vercel, .data/store.json locally
@@ -206,6 +209,18 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   ~20 API calls per refresh (ClickUp limit: 100/min).
 - Still to do for ClickUp: write actions (Mark done → close task, Nudge →
   comment) and tuning on real data.
+- **Freshdesk** (CDS account only; YamaMi support stays sample): tickets updated
+  in the last 30 days (`include=stats`, ≤10 pages) + agents → the "CDS support"
+  card in 07, the summary line above it (computed from both team cards) and
+  the "Freshdesk · CDS" check in 09. Rules (in `adapt.ts`): Within SLA = first
+  reply by `fr_due_by` for tickets created in 7 days (undecided ones skipped);
+  open = status not 4/5; overdue = open past `due_by`; daily bars by Curaçao
+  day; agent slips below 95%. The card's note lists the most overdue tickets
+  ("Live" tag) — the design's hand-written notes can't come from the API.
+  ~2–12 calls per refresh (Freshdesk limits are per minute, ≥50). Key is the
+  user's "Tickets" API key (Basic auth, password "X"). Not yet checked against
+  the real account. The CRM and Conversations keys exist but aren't used yet
+  (CRM could feed Key clients: contract value + renewal dates).
 - **LinkedIn** (company page only — personal profiles/drafts aren't available
   via API): CDS developer app "CDS Executive Dashboard" (client id
   86wvgkratkxrum), Community Management API Development tier requested
@@ -232,8 +247,9 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
 ## Roadmap
 
 1. ✅ Desktop pixel-match with mock data.
-2. Data adapters behind `src/data/types.ts`: ✅ ClickUp (API token, built;
-   awaiting the client's token), Freshdesk (API key), Google Calendar (OAuth) — via Next route handlers / server code,
+2. Data adapters behind `src/data/types.ts`: ✅ ClickUp (API token), ✅ Freshdesk
+   CDS (API key; YamaMi + escalations in "Needs you" + client ticket signals
+   still sample), Google Calendar (OAuth) — via Next route handlers / server code,
    secrets in env vars, never in the client. LinkedIn: the API doesn't expose
    another person's scheduled posts easily — likely needs a scheduler tool
    (e.g. the team's social tool) or manual input; decide with the user first.

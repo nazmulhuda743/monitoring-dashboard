@@ -18,6 +18,13 @@ const BASE = CY - R - 8;
 const LEN_FOCUSED = BASE - 16;
 
 /**
+ * Trig results can differ in the last digits between Node (server render) and
+ * the browser, which makes React report a hydration mismatch on the inline
+ * styles. Rounding gives both sides the same string; the visual is unchanged.
+ */
+const round = (v: number, places = 3) => Number(v.toFixed(places));
+
+/**
  * Arrows radiate from "ENERGY" toward every open thread (scattered). In focus
  * mode they rotate to point straight up, all but the first fade, and the
  * survivor stretches toward the one task that matters.
@@ -34,13 +41,11 @@ function EnergyVisual({ pulls, focus }: { pulls: Pull[]; focus: boolean }) {
     const dx = RX * Math.sin(ra);
     const dy = RY * Math.cos(ra);
     const dist = Math.hypot(dx, dy);
-    // Rounded: Node and the browser can differ in the last digit of
-    // atan2/sin/cos, which would make the inline styles a hydration mismatch.
-    const dir = Number(((Math.atan2(dx, dy) * 180) / Math.PI).toFixed(4));
+    const dir = round((Math.atan2(dx, dy) * 180) / Math.PI);
     const main = i === 0;
-    const len = focus ? LEN_FOCUSED : Math.max(30, Math.min(170, Number((dist - R - 36).toFixed(4))));
+    const len = round(focus ? LEN_FOCUSED : Math.max(30, Math.min(170, dist - R - 36)));
     const col = focus ? "#1FE0A0" : pulls[i].c;
-    const delay = focus ? i * 0.035 : (n - i) * 0.025;
+    const delay = round(focus ? i * 0.035 : (n - i) * 0.025);
     const tr = `transform 1.5s ${EASE} ${delay}s`;
     arrows.push(
       <g
