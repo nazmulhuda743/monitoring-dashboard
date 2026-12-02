@@ -143,6 +143,8 @@ export interface SupportAgent {
   firstReplyLate: boolean;
   sla: number;
   status: "ok" | "slip" | "ramp";
+  /** The "no agent assigned" row (live data); not a person, never counted as slipping. */
+  unassigned?: boolean;
 }
 
 export interface SupportTeam {
@@ -151,7 +153,8 @@ export interface SupportTeam {
   status: string;
   tone: ToneName;
   metrics: { k: string; v: string; tone?: ToneName }[];
-  trend: number[];
+  /** Daily % within SLA, oldest first; null = no ticket decided that day. */
+  trend: (number | null)[];
   /** Day letters under the trend bars (oldest first). Defaults to the design's. */
   trendDays?: string[];
   agents: SupportAgent[];

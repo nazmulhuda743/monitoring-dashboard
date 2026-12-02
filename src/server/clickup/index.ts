@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Check, Decision, Need, ProjectGroup, WaitingItem } from "@/data/types";
 import { mapDecisions, mapNeeds, mapProjectGroups, mapTeamCheck, mapWaiting, type ProjectUnit } from "./adapt";
-import { createClickUpClient, type CUList, type CUSpace } from "./api";
+import { createClickUpClient, type CUList, type CUSpace, type CUTeam } from "./api";
 
 /**
  * Settings, all from environment variables (set them in Vercel → Settings →
@@ -23,6 +23,11 @@ export interface ClickUpConfig {
   maxProjects: number;
   /** CLICKUP_API_URL — only for tests (fake ClickUp). */
   baseUrl?: string;
+  /**
+   * Whose tasks count as "mine" (email or ClickUp user id). Defaults to the
+   * token's owner — set it when the token belongs to someone else (e.g. an admin).
+   */
+  user?: string;
 }
 
 export function clickUpConfigFromEnv(env: Record<string, string | undefined> = process.env): ClickUpConfig | null {
@@ -37,6 +42,7 @@ export function clickUpConfigFromEnv(env: Record<string, string | undefined> = p
     decisionTag: env.CLICKUP_DECISION_TAG?.trim() || "decision",
     maxProjects: Number(env.CLICKUP_MAX_PROJECTS) || 12,
     baseUrl: env.CLICKUP_API_URL?.trim() || undefined,
+    user: env.CLICKUP_USER?.trim() || undefined,
   };
 }
 
@@ -64,12 +70,20 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
   return out;
 }
 
+/** A workspace member by email (any case) or numeric user id. */
+export function findMember(team: CUTeam, who: string) {
+  const w = who.toLowerCase();
+  return team.members?.map((m) => m.user).find((u) => u.email?.toLowerCase() === w || String(u.id) === who) ?? null;
+}
+
 export async function loadClickUp(cfg: ClickUpConfig, now: number): Promise<ClickUpBrief> {
   const cu = createClickUpClient({ token: cfg.token, baseUrl: cfg.baseUrl });
 
-  const [me, teams] = await Promise.all([cu.me(), cu.teams()]);
+  const [tokenOwner, teams] = await Promise.all([cu.me(), cu.teams()]);
   const team = (cfg.teamId ? teams.find((t) => t.id === cfg.teamId) : teams[0]) ?? null;
   if (!team) throw new Error(cfg.teamId ? `ClickUp workspace ${cfg.teamId} not found for this token` : "This ClickUp token has no workspace");
+  const me = cfg.user ? findMember(team, cfg.user) : tokenOwner;
+  if (!me) throw new Error(`CLICKUP_USER "${cfg.user}" is not a member of the ClickUp workspace ${team.name}`);
 
   // "This week" = the last 7 days (on a Monday the design still lists Fri, Thu, …).
   const since = now - 7 * 86400000;

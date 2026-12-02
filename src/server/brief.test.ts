@@ -49,6 +49,25 @@ describe("buildBrief", () => {
     expect(d.sources.find((s) => s.name === "Freshdesk")?.state).toBe("mock");
   });
 
+  it("CLICKUP_USER picks whose tasks are “mine” when the token belongs to someone else", async () => {
+    const asBionda = await buildBrief(NOW, liveEnv());
+    const asKevin = await buildBrief(NOW, { ...liveEnv(), CLICKUP_USER: "KEVIN@example.com" });
+    expect(asKevin.needs.map((n) => n.title)).toContain("Root cause report for #4821");
+    expect(asKevin.needs.map((n) => n.title)).not.toEqual(asBionda.needs.map((n) => n.title));
+    expect(asKevin.waiting.map((w) => w.what)).toContain("Someone else's hand-off");
+    const byId = await buildBrief(NOW, { ...liveEnv(), CLICKUP_USER: "3" });
+    expect(byId.needs).toEqual(asKevin.needs);
+  });
+
+  it("an unknown CLICKUP_USER is an error, not the token owner's data", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = await buildBrief(NOW, { ...liveEnv(), CLICKUP_USER: "nobody@example.com" });
+    expect(d.sources.find((s) => s.name === "ClickUp")?.state).toBe("error");
+    expect(d.needs).toEqual([]);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("ClickUp failed"), expect.stringContaining("not a member"));
+    err.mockRestore();
+  });
+
   it("demo + bad token keeps the sample brief and marks ClickUp as error", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = await buildBrief(NOW, env("pk_wrong"));

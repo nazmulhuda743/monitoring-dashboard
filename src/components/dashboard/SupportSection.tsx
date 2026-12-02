@@ -48,6 +48,7 @@ export function SupportSection({ support }: { support: BriefData["support"] }) {
                 </div>
                 <div className="flex h-[52px] items-end gap-2 border-b border-white/8">
                   {tm.trend.map((v, i) => {
+                    if (v == null) return <div key={i} title="No ticket due yet" className="h-1 flex-1 rounded-[4px_4px_1px_1px] bg-white/12" />;
                     const fg = v >= 95 ? "#14E39A" : "#F5B13D";
                     return <div key={i} className="flex-1 rounded-[4px_4px_1px_1px]" style={{ height: barHeight(v), background: fg, boxShadow: `0 0 14px -4px ${fg}` }} />;
                   })}
@@ -64,7 +65,7 @@ export function SupportSection({ support }: { support: BriefData["support"] }) {
               {/* Phones: one compact card per agent instead of the wide table. */}
               <div className="flex flex-col sm:hidden">
                 {tm.agents.map((a) => {
-                  const [label, tone] = AGENT_STATUS[a.status];
+                  const [label, tone]: [string, Tone] = a.unassigned ? [a.open ? "Needs owner" : "None", a.open ? T.red : T.grey] : AGENT_STATUS[a.status];
                   const stats: [string, string, string][] = [
                     ["Open", String(a.open), "#C9D0D6"],
                     ["Solved", String(a.solved), "#C9D0D6"],
@@ -102,7 +103,7 @@ export function SupportSection({ support }: { support: BriefData["support"] }) {
                 ))}
               </div>
               {tm.agents.map((a) => {
-                const [label, tone] = AGENT_STATUS[a.status];
+                const [label, tone]: [string, Tone] = a.unassigned ? [a.open ? "Needs owner" : "None", a.open ? T.red : T.grey] : AGENT_STATUS[a.status];
                 return (
                   <div key={a.name} className="grid items-center gap-2 border-b border-white/6 py-[11px]" style={{ gridTemplateColumns: COLS }}>
                     <div className="flex min-w-0 flex-col gap-[3px]">

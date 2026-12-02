@@ -8,7 +8,7 @@
  * Only accepts the token "pk_test".
  */
 import { createServer, type Server } from "node:http";
-import { ALL_TASKS, FOLDERLESS, FOLDERS, isClosedTask, LISTS, ME, SPACES } from "./clickup-fixtures.ts";
+import { ALL_TASKS, FOLDERLESS, FOLDERS, isClosedTask, KEVIN, LISTS, ME, SPACES } from "./clickup-fixtures.ts";
 
 export const FAKE_TOKEN = "pk_test";
 
@@ -30,7 +30,7 @@ export function startFakeClickUp(port = 0): Promise<{ url: string; server: Serve
     let m: RegExpMatchArray | null;
 
     if (p === "/user") return send(200, { user: ME });
-    if (p === "/team") return send(200, { teams: [{ id: "9001", name: "Bionda HQ" }] });
+    if (p === "/team") return send(200, { teams: [{ id: "9001", name: "Bionda HQ", members: [{ user: ME }, { user: KEVIN }] }] });
     if ((m = p.match(/^\/team\/9001\/space$/))) return send(200, { spaces: SPACES });
     if ((m = p.match(/^\/space\/([^/]+)\/folder$/))) return send(200, { folders: FOLDERS[m[1]] ?? [] });
     if ((m = p.match(/^\/space\/([^/]+)\/list$/))) return send(200, { lists: FOLDERLESS[m[1]] ?? [] });

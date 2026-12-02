@@ -211,6 +211,7 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   ("retrying", amber) · setup · mock (sample, demo only).
 - **ClickUp mapping** (`adapt.ts`, agreed with the user — confirm against the
   client's real workspace):
+  "Me" = the token's owner, or `CLICKUP_USER` (email or id) if set.
   Needs you = open tasks assigned to me due ≤ end of today (Curaçao);
   Waiting = open tasks I created, assigned to others (+ closed <24h → Delivered);
   Projects = Lists (or Folders via `CLICKUP_PROJECT_LEVEL`) with open work or
@@ -229,7 +230,9 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   `fr_due_by`, then priority 4 urgent; "Open ticket" links to Freshdesk). Rules (in `adapt.ts`): Within SLA = first
   reply by `fr_due_by` for tickets created in 7 days (undecided ones skipped);
   open = status not 4/5; overdue = open past `due_by`; daily bars by Curaçao
-  day; agent slips below 95%. The card's note lists the most overdue tickets
+  day (grey stub = nothing decided that day); agent slips below 95%. The
+  table lists every agent plus an "Unassigned" row (tickets with no
+  `responder_id`; never counted as a person slipping). The card's note lists the most overdue tickets
   ("Live" tag) — the design's hand-written notes can't come from the API.
   ~2–12 calls per refresh (Freshdesk limits are per minute, ≥50). Key is the
   user's "Tickets" API key (Basic auth, password "X"). Not yet checked against

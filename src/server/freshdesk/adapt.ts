@@ -83,21 +83,22 @@ export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSIN
     .map((t) => ms(t.stats?.resolved_at) - ms(t.created_at))
     .filter((d) => Number.isFinite(d) && d >= 0);
 
-  // Daily SLA for the last 7 local days, oldest first. Days with no decided
-  // tickets count as 100% (nothing was missed).
-  const trend: number[] = [];
+  // Daily SLA for the last 7 local days, oldest first. null = no ticket's
+  // first-reply deadline has been decided that day (shown as a grey stub).
+  const trend: (number | null)[] = [];
   const trendDays: string[] = [];
   for (let i = 6; i >= 0; i--) {
     const day = now - i * DAY;
     const key = dayKey(day, timeZone);
     const ofDay = createdInWindow.filter((t) => dayKey(ms(t.created_at), timeZone) === key);
-    trend.push(slaPct(ofDay, now) ?? 100);
+    trend.push(slaPct(ofDay, now));
     trendDays.push(new Intl.DateTimeFormat("en-US", { timeZone, weekday: "narrow" }).format(day));
   }
 
-  // Per-agent rows: anyone with open tickets or activity this week.
+  // Per-agent rows: every agent (so the whole team is visible), plus anyone
+  // else with open tickets or activity this week.
   const names = new Map(agents.map((a) => [a.id, a]));
-  const ids = new Set<number>();
+  const ids = new Set<number>(agents.map((a) => a.id));
   for (const t of [...open, ...createdInWindow, ...resolvedInWindow]) if (t.responder_id != null) ids.add(t.responder_id);
 
   const agentRows: SupportAgent[] = [...ids].map((id) => {
@@ -126,7 +127,28 @@ export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSIN
   // Busiest first, like the design (lead / most loaded at the top).
   agentRows.sort((a, b) => b.open + b.solved - (a.open + a.solved));
 
-  const slippingCount = agentRows.filter((a) => a.status === "slip").length;
+  // Tickets nobody owns yet: one extra row at the bottom.
+  const noOwner = (xs: FdTicket[]) => xs.filter((t) => t.responder_id == null);
+  const unOpen = noOwner(open);
+  const unCreated = noOwner(createdInWindow);
+  if (unOpen.length || unCreated.length) {
+    const unReply = mean(unCreated.map((t) => ms(t.stats?.first_responded_at) - ms(t.created_at)).filter((d) => Number.isFinite(d) && d >= 0));
+    const unSla = slaPct(unCreated, now) ?? 100;
+    agentRows.push({
+      name: "Unassigned",
+      sub: unOpen.length ? `${unOpen.length} waiting for an owner` : "No agent yet",
+      subTone: unOpen.length ? "amber" : undefined,
+      open: unOpen.length,
+      solved: noOwner(resolvedInWindow).length,
+      firstReply: fmtHM(unReply),
+      firstReplyLate: unReply > LATE_FIRST_REPLY_MS,
+      sla: unSla,
+      status: unSla < SLA_TARGET ? "slip" : "ok",
+      unassigned: true,
+    });
+  }
+
+  const slippingCount = agentRows.filter((a) => a.status === "slip" && !a.unassigned).length;
   const slaLabel = sla == null ? "–" : `${sla}%`;
   const slaOk = sla == null || sla >= SLA_TARGET;
 
@@ -175,7 +197,7 @@ const slaOf = (tm: SupportTeam) => Number.parseInt(tm.metrics.find((m) => m.k ==
 export function summarizeSupport(teams: SupportTeam[]): { lead: string; text: string } {
   const slas = teams.map(slaOf).filter(Number.isFinite);
   const avg = slas.length ? Math.round(slas.reduce((a, b) => a + b, 0) / slas.length) : NaN;
-  const slipping = teams.reduce((n, tm) => n + tm.agents.filter((a) => a.status === "slip").length, 0);
+  const slipping = teams.reduce((n, tm) => n + tm.agents.filter((a) => a.status === "slip" && !a.unassigned).length, 0);
   const min = slas.length ? Math.min(...slas) : 100;
   const lead = min < 90 ? "Falling behind." : min < SLA_TARGET || slipping ? "Mostly on time." : "On time.";
   const who = slipping === 0 ? "Nobody is behind." : `${slipping} ${slipping === 1 ? "person is" : "people are"} behind.`;

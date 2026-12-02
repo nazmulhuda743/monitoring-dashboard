@@ -63,6 +63,8 @@ export interface CUSpace {
 export interface CUTeam {
   id: string;
   name: string;
+  /** Workspace members (returned by GET /team). */
+  members?: { user: CUUser }[];
 }
 
 // ---- Client ----

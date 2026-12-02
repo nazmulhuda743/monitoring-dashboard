@@ -52,7 +52,7 @@ describe("buildSupportTeam", () => {
 
   it("buckets the daily SLA bars by Curaçao calendar day", () => {
     expect(team.trendDays).toEqual(["T", "F", "S", "S", "M", "T", "W"]);
-    expect(team.trend).toEqual([100, 100, 100, 100, 100, 100, 0]); // Tue: #1 met · Wed: #2, #4 missed
+    expect(team.trend).toEqual([null, null, null, null, null, 100, 0]); // Tue: #1 met · Wed: #2, #4 missed · other days: nothing decided
   });
 
   it("builds one row per agent, busiest first, flagging who slips", () => {
@@ -61,6 +61,20 @@ describe("buildSupportTeam", () => {
       ["Kevin Marte", 1, 1, "0h30", 100, "ok", "Team lead"],
     ]);
     expect(team.status).toBe("1 person slipping");
+  });
+
+  it("shows idle agents and an “Unassigned” row that never counts as a person slipping", () => {
+    const orphan = ticket(9, { created_at: iso(NOW - 5 * H), fr_due_by: iso(NOW - 4 * H), responder_id: null, stats: stats(null) });
+    const idle = { id: 3, contact: { name: "Ana Ruiz", job_title: "Support agent" } };
+    const r = buildSupportTeam({ label: "CDS support", tickets: [...TICKETS, orphan], agents: [...AGENTS, idle], now: NOW });
+    expect(r.team.agents.map((a) => [a.name, a.open, a.status, a.unassigned ?? false])).toEqual([
+      ["Carlos Núñez", 3, "slip", false],
+      ["Kevin Marte", 1, "ok", false],
+      ["Ana Ruiz", 0, "ok", false],
+      ["Unassigned", 1, "slip", true],
+    ]);
+    expect(r.team.agents[3].sub).toBe("1 waiting for an owner");
+    expect(r.team.status).toBe("1 person slipping");
   });
 
   it("feeds the CDS card in Everything else", () => {

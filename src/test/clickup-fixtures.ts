@@ -11,7 +11,7 @@ const at = (iso: string) => String(Date.parse(`${iso}-04:00`));
 export const ME: CUUser = { id: 1, username: "Bionda Fonseca", email: "bionda@example.com" };
 const U = (id: number, username: string): CUUser => ({ id, username });
 const MARCO = U(2, "Marco Ruiz");
-const KEVIN = U(3, "Kevin Marte");
+export const KEVIN: CUUser = { ...U(3, "Kevin Marte"), email: "kevin@example.com" };
 const ANDRES = U(4, "Andrés Soto");
 const LUIS = U(5, "Luis Herrera");
 const LUCIA = U(6, "Lucía Gómez");
