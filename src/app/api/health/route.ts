@@ -21,6 +21,7 @@ export async function GET() {
       projects: d.projectGroups.reduce((n, g) => n + g.items.length, 0),
       decisionsThisWeek: d.pastDecisions.filter((x) => x.src === "CLICKUP").length,
     },
+    calendar: { meetingsToday: d.schedule.length },
     freshdesk: Object.fromEntries(d.support.teams.map((tm) => [tm.label, tm.headline])),
   });
 }

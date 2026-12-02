@@ -102,7 +102,7 @@ describe("buildBrief", () => {
     expect(d.otherPulls.every((p) => p.t !== "Banco del Sur")).toBe(true);
     expect(Object.keys(d.offline).sort()).toEqual(["calendar", "clients", "content", "linkedin", "pulse"]);
     expect(d.checks.find((c) => c.source === "ClickUp")?.offline).toBeUndefined();
-    expect(d.checks.find((c) => c.source === "Calendar")?.offline).toBe("Google Calendar isn’t connected yet.");
+    expect(d.checks.find((c) => c.source === "Calendar")?.offline).toBe("No calendar is connected yet.");
   });
 
   it("with a bad ClickUp token says it couldn't reach ClickUp", async () => {

@@ -4,6 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { mockBrief } from "@/data/brief";
 import type { BriefData, Check, OfflinePart, SourceInfo } from "@/data/types";
 import { formatBusinessTime } from "@/lib/business-time";
+import { calendlyConfigFromEnv, loadCalendly } from "./calendly";
 import { clickUpConfigFromEnv, loadClickUp } from "./clickup";
 import { freshdeskConfigFromEnv, loadFreshdesk } from "./freshdesk";
 import { summarizeSupport } from "./freshdesk/adapt";
@@ -31,7 +32,7 @@ export async function getBriefData(): Promise<BriefData> {
 
 /** What each part shows while its source isn't connected. */
 export const OFFLINE: Record<OfflinePart, string> = {
-  calendar: "Google Calendar isn’t connected yet. Today’s meetings, focus blocks and meeting prep will show here.",
+  calendar: "No calendar is connected yet. Today’s meetings and meeting prep will show here (Calendly or Google Calendar).",
   waiting: "ClickUp isn’t connected. Tasks you hand off to others will show here.",
   projects: "ClickUp isn’t connected. Every project’s status will show here.",
   decisions: "ClickUp isn’t connected. Tasks tagged “decision” will show here.",
@@ -45,7 +46,7 @@ const OFFLINE_CHECK: Record<string, string> = {
   "Freshdesk · YamaMi": "YamaMi’s Freshdesk isn’t connected yet.",
   ClickUp: "ClickUp isn’t connected yet.",
   LinkedIn: "LinkedIn isn’t connected yet.",
-  Calendar: "Google Calendar isn’t connected yet.",
+  Calendar: "No calendar is connected yet.",
 };
 const SUPPORT_OFFLINE = {
   cds: { label: "CDS support", text: "Freshdesk isn’t connected yet. Tickets, reply times and each agent’s SLA will show here." },
@@ -140,6 +141,23 @@ export async function buildBrief(now: number, env: Record<string, string | undef
         setCheck("Freshdesk · CDS", { offline: failed("Freshdesk") });
       }
       setSource("Freshdesk", { state: "error" });
+    }
+  }
+
+  const calCfg = calendlyConfigFromEnv(env);
+  if (calCfg) {
+    try {
+      const cal = await loadCalendly(calCfg, now);
+      data.schedule = cal.schedule;
+      data.calendarFooter = cal.footer;
+      data.checks = data.checks.map((c) => (c.source === "Calendar" ? cal.check : c));
+      online("calendar");
+      setSource("Calendar", { state: "live", t: formatBusinessTime(new Date(now)) });
+    } catch (err) {
+      console.error("[brief] Calendly failed:", err instanceof Error ? err.message : err);
+      failing(failed("Calendly"), "calendar");
+      if (!demo) setCheck("Calendar", { offline: failed("Calendly") });
+      setSource("Calendar", { state: "error" });
     }
   }
 

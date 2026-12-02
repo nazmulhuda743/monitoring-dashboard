@@ -89,6 +89,7 @@ src/server/brief.ts           getBriefData(): 'use cache' + cacheLife("brief") �
                               integration patched in; failures show "couldn't reach X"
 src/server/clickup/           api.ts (client) · adapt.ts (pure mapping, tested) · index.ts (loader + env config)
 src/server/freshdesk/         api.ts (client) · adapt.ts (pure metrics, tested) · index.ts (loader + env config)
+src/server/calendly/          api.ts (client) · adapt.ts (pure mapping) · index.ts (loader) · calendly.test.ts
 src/server/linkedin/          config · oauth · api (client) · adapt (pure, tested) · index (loader, connect)
                               · routes (helpers for the two API routes)
 src/server/store.ts           key-value store: Upstash Redis on Vercel, .data/store.json locally
@@ -240,6 +241,13 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   user's "Tickets" API key (Basic auth, password "X"). Not yet checked against
   the real account. The CRM and Conversations keys exist but aren't used yet
   (CRM could feed Key clients: contract value + renewal dates).
+- **Calendly** (`CALENDLY_API_TOKEN`, personal access token, read scopes):
+  /users/me → active scheduled events Mon–Sun (Curaçao) → invitees of today's
+  meetings (≤12 calls). Feeds "Today's calendar", the focus dial and hero
+  legend (`data.schedule`, all kind "n"), meeting prep (goal = first booking
+  answer, with = invitee names, context = other answers; emails never shown)
+  and the "Calendar · This week" card in 09. Only Calendly bookings — not the
+  rest of Bionda's calendar (Google Calendar would be needed for that).
 - **LinkedIn** (company page only — personal profiles/drafts aren't available
   via API): CDS developer app "CDS Executive Dashboard" (client id
   86wvgkratkxrum), Community Management API Development tier requested
