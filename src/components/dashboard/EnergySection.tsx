@@ -32,6 +32,12 @@ function EnergyVisual({ pulls, focus }: { pulls: Pull[]; focus: boolean }) {
   const n = pulls.length;
   const arrows: ReactElement[] = [];
   const labels: ReactElement[] = [];
+  // With an odd count, two labels sit either side of the bottom centre. The
+  // design's short labels fit; longer live ones would overlap, so then they
+  // are anchored outward instead of centred.
+  const bottom = n % 2 ? [(n - 1) / 2, (n + 1) / 2] : [];
+  const gap = bottom.length ? 2 * RX * Math.abs(Math.sin(((bottom[0] * 360) / n) * (Math.PI / 180))) : 0;
+  const crowded = bottom.length > 0 && ((pulls[bottom[0]]?.t.length ?? 0) + (pulls[bottom[1]]?.t.length ?? 0)) * 6.5 > gap - 16;
   // Draw back-to-front so index 0 (the essential arrow) sits on top.
   for (let i = n - 1; i >= 0; i--) {
     let a = (i * 360) / n;
@@ -89,7 +95,7 @@ function EnergyVisual({ pulls, focus }: { pulls: Pull[]; focus: boolean }) {
         fontSize={25}
         fontWeight={500}
         letterSpacing="-.01em"
-        textAnchor={sx > 0.25 ? "start" : sx < -0.25 ? "end" : "middle"}
+        textAnchor={sx > 0.25 || (crowded && bottom.includes(i) && sx > 0) ? "start" : sx < -0.25 || (crowded && bottom.includes(i) && sx < 0) ? "end" : "middle"}
         dominantBaseline={cs > 0.6 ? "auto" : cs < -0.6 ? "hanging" : "central"}
         style={{ fontFamily: "var(--font-sans)", opacity: focus ? 0 : 0.92, transition: `opacity .6s ease ${focus ? "0s" : `${1.1 + (n - i) * 0.03}s`}` }}
       >

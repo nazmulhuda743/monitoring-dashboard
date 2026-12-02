@@ -35,8 +35,12 @@ support doing, what did I decide, and is everything else fine.
   Vercel). **LinkedIn is built** — waiting for LinkedIn to approve the CDS app's
   Community Management API (Development tier) request; then env vars + Upstash
   + one-time "connect". **Freshdesk (CDS) is built** — goes live once
-  `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` are set in Vercel. Calendar still
-  shows sample data.
+  `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` are set in Vercel. Calendar, CRM
+  (Key clients), content and business pulse have no source yet.
+- **No sample data in production.** Since 2026-12-02 the page only shows data
+  from connected sources; everything else says "Not connected" (the user's
+  choice). The design's sample brief is only shown with `BRIEF_DEMO=1` (for
+  `npm run compare` and demos — never set it in Vercel).
 
 ## Stack
 
@@ -57,7 +61,7 @@ npm run build        # production build (must pass before commit)
 npm start            # serve the build on :3000
 npm run lint         # eslint (must be clean)
 npm run typecheck    # tsc --noEmit
-npm run compare      # needs `npm start` running; diffs app vs design at 1440px
+npm run compare      # needs a BRIEF_DEMO=1 build + `npm start`; diffs app vs design at 1440px
 node scripts/compare-design.cjs 1800 400   # + side-by-side crop of a band → .compare/crop.png
 npm run shoot:mobile # needs `npm start`; iPhone/360px/tablet screenshots + overflow check → .compare/mobile/
 npm test             # vitest: ClickUp mapping + end-to-end loader against a fake ClickUp
@@ -80,8 +84,9 @@ src/app/page.tsx              composes the page (sidebar + main column)
 src/app/globals.css           design tokens (@theme), base, component classes, keyframes
 src/data/types.ts             domain types = contract for future API adapters
 src/data/brief.ts             sample data (verbatim from the design) → `mockBrief`
-src/server/brief.ts           getBriefData(): 'use cache' + cacheLife("brief") — sample brief
-                              with each live integration patched in; failures fall back
+src/server/brief.ts           getBriefData(): 'use cache' + cacheLife("brief") — offlineBrief()
+                              (or the sample brief with BRIEF_DEMO=1) with each live
+                              integration patched in; failures show "couldn't reach X"
 src/server/clickup/           api.ts (client) · adapt.ts (pure mapping, tested) · index.ts (loader + env config)
 src/server/freshdesk/         api.ts (client) · adapt.ts (pure metrics, tested) · index.ts (loader + env config)
 src/server/linkedin/          config · oauth · api (client) · adapt (pure, tested) · index (loader, connect)
@@ -157,7 +162,9 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
 ## How to work here
 
 - Before finishing any UI change: `npm run lint && npm run typecheck && npm run build`,
-  then `npm start` + `npm run compare` + `npm run shoot:mobile` (look at the sheets). Expected vs design v2:
+  then `BRIEF_DEMO=1 npm run build && BRIEF_DEMO=1 npm start` + `npm run compare`
+  + `npm run shoot:mobile` (look at the sheets; also check a normal build, where
+  unconnected sections say "Not connected"). Expected vs design v2:
   total height 10701 (app 10700), sections within ±1px, pixel diff < 1%. Look at
   `.compare/diff.png` / a crop for anything new.
 - Interactive parity was verified by clicking the same controls on both pages
@@ -193,10 +200,15 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   via `page.route("https://unpkg.com/**")`.
 - **Secrets only in env vars, read only in `src/server/**`** (`import "server-only"`).
   Env vars: see `.env.example`. Never log or return tokens.
-- Each integration replaces only its own items in the sample brief (e.g. needs
-  whose `source` starts with "ClickUp"); others stay sample until connected.
-  Sidebar "Sources · live" dot: mint = live/sample, amber "retrying" = failed
-  (page still renders sample data). Hover shows which.
+- `buildBrief()` starts from `offlineBrief()`: empty lists, `data.offline[part]`
+  messages (calendar, waiting, projects, clients, content, linkedin, decisions,
+  pulse), offline checks and `support.offline` cards. Each integration fills its
+  own parts and clears their offline note; on failure the note becomes
+  "Couldn’t reach X just now…". Components render `<NotConnected>` (primitives)
+  for an offline part. With `BRIEF_DEMO=1` it starts from the sample instead and
+  each integration replaces only its own items (e.g. needs whose `source`
+  starts with "ClickUp"). Source states: live · off (not connected) · error
+  ("retrying", amber) · setup · mock (sample, demo only).
 - **ClickUp mapping** (`adapt.ts`, agreed with the user — confirm against the
   client's real workspace):
   Needs you = open tasks assigned to me due ≤ end of today (Curaçao);
@@ -209,10 +221,12 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   ~20 API calls per refresh (ClickUp limit: 100/min).
 - Still to do for ClickUp: write actions (Mark done → close task, Nudge →
   comment) and tuning on real data.
-- **Freshdesk** (CDS account only; YamaMi support stays sample): tickets updated
+- **Freshdesk** (CDS account only; YamaMi support isn't connected): tickets updated
   in the last 30 days (`include=stats`, ≤10 pages) + agents → the "CDS support"
   card in 07, the summary line above it (computed from both team cards) and
-  the "Freshdesk · CDS" check in 09. Rules (in `adapt.ts`): Within SLA = first
+  the "Freshdesk · CDS" check in 09, plus up to 3 escalations in 01 "Needs
+  you" (overdue past `due_by` / `is_escalated`, then no first reply past
+  `fr_due_by`, then priority 4 urgent; "Open ticket" links to Freshdesk). Rules (in `adapt.ts`): Within SLA = first
   reply by `fr_due_by` for tickets created in 7 days (undecided ones skipped);
   open = status not 4/5; overdue = open past `due_by`; daily bars by Curaçao
   day; agent slips below 95%. The card's note lists the most overdue tickets
@@ -248,8 +262,8 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
 
 1. ✅ Desktop pixel-match with mock data.
 2. Data adapters behind `src/data/types.ts`: ✅ ClickUp (API token), ✅ Freshdesk
-   CDS (API key; YamaMi + escalations in "Needs you" + client ticket signals
-   still sample), Google Calendar (OAuth) — via Next route handlers / server code,
+   CDS (API key; incl. escalations in "Needs you"; YamaMi + client ticket
+   signals not yet), Google Calendar (OAuth) — via Next route handlers / server code,
    secrets in env vars, never in the client. LinkedIn: the API doesn't expose
    another person's scheduled posts easily — likely needs a scheduler tool
    (e.g. the team's social tool) or manual input; decide with the user first.
