@@ -34,9 +34,11 @@ function EnergyVisual({ pulls, focus }: { pulls: Pull[]; focus: boolean }) {
     const dx = RX * Math.sin(ra);
     const dy = RY * Math.cos(ra);
     const dist = Math.hypot(dx, dy);
-    const dir = (Math.atan2(dx, dy) * 180) / Math.PI;
+    // Rounded: Node and the browser can differ in the last digit of
+    // atan2/sin/cos, which would make the inline styles a hydration mismatch.
+    const dir = Number(((Math.atan2(dx, dy) * 180) / Math.PI).toFixed(4));
     const main = i === 0;
-    const len = focus ? LEN_FOCUSED : Math.max(30, Math.min(170, dist - R - 36));
+    const len = focus ? LEN_FOCUSED : Math.max(30, Math.min(170, Number((dist - R - 36).toFixed(4))));
     const col = focus ? "#1FE0A0" : pulls[i].c;
     const delay = focus ? i * 0.035 : (n - i) * 0.025;
     const tr = `transform 1.5s ${EASE} ${delay}s`;

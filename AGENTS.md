@@ -176,9 +176,18 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
 - Flow: `page.tsx` (server) → `getBriefData()` → `<BriefProvider data>` →
   client components read `useBrief().data`. Server components get props.
   Contract: `BriefData` in `src/data/types.ts`. Data must be serializable.
-- Cache profile `brief` in `next.config.ts`: stale 60s, revalidate 120s,
+- Cache profile `brief` in `next.config.ts`: stale 5 min, revalidate 120s,
   expire 1h — page and `/api/health` are prerendered and refreshed in the
-  background every ~2 min (on Vercel too).
+  background every ~2 min (on Vercel too). Keep `stale` ≥ 300: below 5 min
+  Next leaves the entry out of the App Shell and `next dev` logs a misleading
+  "encountered URL data … outside `<Suspense>`" error for the page.
+- Client components must render identical HTML on server and browser: round
+  any `Math.sin/cos/atan2/hypot` result that ends up in a style string (Node
+  and Chromium can differ in the last digit → hydration mismatch).
+- `npm run compare` needs unpkg.com (the design export loads React/Babel from
+  it). If the network blocks it, the design side renders ~900px tall; serve
+  react@18.3.1 / react-dom@18.3.1 / @babel/standalone@7.29.0 from `npm pack`
+  via `page.route("https://unpkg.com/**")`.
 - **Secrets only in env vars, read only in `src/server/**`** (`import "server-only"`).
   Env vars: see `.env.example`. Never log or return tokens.
 - Each integration replaces only its own items in the sample brief (e.g. needs
