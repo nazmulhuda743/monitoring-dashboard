@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mockBrief } from "@/data/brief";
 import { buildBrief } from "../brief";
+import { freshdeskConfigFromEnv, loadFreshdesk } from "./index";
 import { buildSupportTeam, fmtHM, isFlooded, mapEscalationNeeds, mapFloodNeed, pickEscalations, splitAutomated, subjectKey, summarizeSupport } from "./adapt";
 import type { FdAgent, FdTicket } from "./api";
 
@@ -213,7 +214,7 @@ describe("buildBrief with Freshdesk", () => {
     const cds = d.checks.find((c) => c.source === "Freshdesk · CDS");
     expect(cds?.offline).toBeUndefined();
     expect(cds).toMatchObject({ metrics: [{ v: "4", k: "open" }, { v: "33%", k: "in SLA" }, { v: "2h15", k: "1st reply" }] });
-    expect(d.checks.find((c) => c.source === "Freshdesk · YamaMi")?.offline).toBe("YamaMi’s Freshdesk isn’t connected yet.");
+    expect(d.checks.find((c) => c.source === "Freshdesk · YamaMi")?.offline).toBe("YamaMi chat (Freshchat) isn’t connected yet.");
     expect(d.needs.map((n) => [n.id, n.title])).toEqual([["fd-2", "Caribbean Telecom: Data export failing"], ["fd-4", "Ticket 4"]]);
     expect(d.sources.find((s) => s.name === "Freshdesk")).toEqual({ name: "Freshdesk", t: "10:00", state: "live" });
     expect(calls.some((c) => c.includes("updated_since=2026-11-02T14%3A00%3A00Z") && c.includes("include=stats"))).toBe(true);
@@ -238,6 +239,11 @@ describe("buildBrief with Freshdesk", () => {
     expect(d.sources.find((s) => s.name === "Freshdesk")?.state).toBe("error");
     expect(err).toHaveBeenCalledWith(expect.stringContaining("Freshdesk failed"), expect.stringContaining("401"));
     err.mockRestore();
+  });
+
+  it("counts open and overdue tickets per company for Key clients", async () => {
+    const fd = await loadFreshdesk(freshdeskConfigFromEnv(env())!, NOW);
+    expect(fd.byCompany).toEqual({ "caribbean telecom": { open: 1, overdue: 1 } });
   });
 
   it("without settings: not connected, no sample numbers", async () => {

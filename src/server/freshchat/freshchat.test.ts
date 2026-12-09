@@ -1,0 +1,220 @@
+import { createServer, type Server } from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deflateRawSync } from "node:zlib";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { buildBrief } from "../brief";
+import { buildChatTeam, parseTime } from "./adapt";
+import { parseCsv, unzipFirst } from "./api";
+
+// Wednesday 2 Dec 2026, 10:00 in Curaçao (UTC−4).
+const NOW = Date.parse("2026-12-02T14:00:00Z");
+const H = 3_600_000;
+/** Freshchat-style "YYYY-MM-DD HH:MM:SS" (UTC). */
+const ts = (t: number) => new Date(t).toISOString().slice(0, 19).replace("T", " ");
+const YM = "YamaMi WhatsApp";
+
+const CREATED = [
+  { conversation_id: "c1", created_at: ts(NOW - 30 * H), reopened: "false", channel_name: YM, group_name: "Buyers" },
+  { conversation_id: "c2", created_at: ts(NOW - 10 * H), reopened: "false", channel_name: YM, group_name: "Buyers" },
+  { conversation_id: "c3", created_at: ts(NOW - 0.5 * H), reopened: "false", channel_name: YM, group_name: "Sellers" },
+  { conversation_id: "c4", created_at: ts(NOW - 5 * H), reopened: "false", channel_name: YM, group_name: "Sellers" },
+  { conversation_id: "c5", created_at: ts(NOW - 480 * H), reopened: "false", channel_name: YM, group_name: "Buyers" },
+  { conversation_id: "c6", created_at: ts(NOW - 2 * H), reopened: "false", channel_name: "CDS Website", group_name: "Support" },
+];
+const FRT = [
+  { conversation_id: "c1", created_at: ts(NOW - 29.5 * H), value_in_seconds: "1800", agent_id: "a1", agent_name: "Laura P." },
+  { conversation_id: "c2", created_at: ts(NOW - 7 * H), value_in_seconds: "10800", agent_id: "a2", agent_name: "Mateo Ortiz" },
+  { conversation_id: "c5", created_at: ts(NOW - 479 * H), value_in_seconds: "600", agent_id: "a1", agent_name: "Laura P." },
+  { conversation_id: "c6", created_at: ts(NOW - 1 * H), value_in_seconds: "60", agent_id: "a9", agent_name: "CDS agent" },
+];
+const RESOLVED = [{ conversation_id: "c1", created_at: ts(NOW - 25 * H), agent_id: "a1", agent_name: "Laura P." }];
+const ASSIGNED = [
+  { conversation_id: "c2", created_at: ts(NOW - 9 * H), agent_id: "a2" },
+  { conversation_id: "c4", created_at: ts(NOW - 4.5 * H), agent_id: "a2" },
+];
+
+describe("buildChatTeam", () => {
+  const { team, check } = buildChatTeam({
+    label: "YamaMi support",
+    checkSource: "Freshchat · YamaMi",
+    created: CREATED,
+    firstResponses: FRT,
+    resolved: RESOLVED,
+    assigned: ASSIGNED,
+    agentNames: new Map([["a1", "Laura Pimentel"]]),
+    filter: { channels: ["yamami"], groups: [] },
+    targetMs: H,
+    now: NOW,
+  });
+
+  it("counts open, waiting, SLA and reply/solve times for YamaMi chats only", () => {
+    expect(team.headline).toBe("4 open · 1 waiting");
+    expect(team.metrics).toEqual([
+      { k: "Within SLA", v: "33%", tone: "amber" }, // c1 met · c2 late · c4 no reply past 1h
+      { k: "Avg 1st reply", v: "1h45" }, // (0h30 + 3h00) / 2
+      { k: "Avg to solve", v: "5h00" },
+      { k: "Waiting", v: "1", tone: "amber" },
+    ]);
+    expect(team.note).toBe("1 chat has no reply after 1h00. Longest wait: 5h00.");
+  });
+
+  it("buckets the daily bars by Curaçao day", () => {
+    expect(team.trendDays).toEqual(["T", "F", "S", "S", "M", "T", "W"]);
+    expect(team.trend).toEqual([null, null, null, null, null, 100, 0]);
+  });
+
+  it("one row per person who handles chats, plus unassigned", () => {
+    expect(team.agents.map((a) => [a.name, a.open, a.solved, a.firstReply, a.sla, a.status, a.sub])).toEqual([
+      ["Mateo Ortiz", 2, 0, "3h00", 0, "slip", "1 waiting for a reply"],
+      ["Laura Pimentel", 1, 1, "0h30", 100, "ok", "Chat support"],
+      ["Unassigned", 1, 0, "–", 100, "ok", "1 waiting for an owner"],
+    ]);
+    expect(team.status).toBe("1 person slipping");
+  });
+
+  it("builds the check card", () => {
+    expect(check).toEqual({
+      source: "Freshchat · YamaMi",
+      title: "YamaMi support",
+      verdict: "33% of chats answered within 1h00. 1 waiting for a reply.",
+      ok: false,
+      metrics: [{ v: "4", k: "open" }, { v: "33%", k: "in SLA" }, { v: "1h45", k: "1st reply" }],
+    });
+  });
+});
+
+describe("helpers", () => {
+  it("parses Freshchat times", () => {
+    expect(parseTime("2026-12-02 14:00:00")).toBe(NOW);
+    expect(parseTime("2026-12-02T10:00:00-04:00")).toBe(NOW);
+    expect(parseTime(String(NOW / 1000))).toBe(NOW);
+    expect(parseTime("")).toBeNaN();
+  });
+  it("parses quoted CSV", () => {
+    expect(parseCsv('﻿Conversation_ID,Name\r\n"c1","Ortiz, ""M"""\r\nc2,\n')).toEqual([
+      { conversation_id: "c1", name: 'Ortiz, "M"' },
+      { conversation_id: "c2", name: "" },
+    ]);
+  });
+});
+
+// ---- end to end against a fake Freshchat ----
+
+const toCsv = (rows: Record<string, string>[]) => {
+  const keys = Object.keys(rows[0]);
+  return [keys.join(","), ...rows.map((r) => keys.map((k) => `"${r[k] ?? ""}"`).join(","))].join("\n");
+};
+/** A one-file zip (deflated), like report downloads may be. */
+function zip(name: string, data: Buffer): Buffer {
+  const body = deflateRawSync(data);
+  const n = Buffer.from(name);
+  const head = Buffer.alloc(30);
+  head.writeUInt32LE(0x04034b50, 0);
+  head.writeUInt16LE(20, 4);
+  head.writeUInt16LE(0, 6);
+  head.writeUInt16LE(8, 8);
+  head.writeUInt32LE(body.length, 18);
+  head.writeUInt32LE(data.length, 22);
+  head.writeUInt16LE(n.length, 26);
+  return Buffer.concat([head, n, body]);
+}
+
+const KEY = "fc_test";
+const REPORTS: Record<string, Record<string, string>[]> = {
+  "Conversation-Created": CREATED,
+  "First-Response-Time": FRT,
+  "Conversation-Resolved": RESOLVED,
+  "Conversation-Agent-Assigned": ASSIGNED,
+};
+let server: Server;
+let url = "";
+const polls: Record<string, number> = {};
+const posted: Record<string, unknown>[] = [];
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    const send = (status: number, body: unknown, type = "application/json") => {
+      res.writeHead(status, { "Content-Type": type });
+      res.end(Buffer.isBuffer(body) ? body : typeof body === "string" ? body : JSON.stringify(body));
+    };
+    const u = new URL(req.url ?? "/", "http://x");
+    if (u.pathname.startsWith("/files/")) {
+      // Download links are signed: no API key must be sent there.
+      if (req.headers.authorization) return send(400, "no auth on downloads", "text/plain");
+      const event = decodeURIComponent(u.pathname.slice(7));
+      const csv = Buffer.from(toCsv(REPORTS[event]));
+      return event === "Conversation-Resolved" ? send(200, zip("r.csv", csv), "application/zip") : send(200, csv, "text/csv");
+    }
+    if (req.headers.authorization !== `Bearer ${KEY}`) return send(401, { message: "Unauthorized" });
+    if (req.method === "POST" && u.pathname === "/v2/reports/raw") {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        const body = JSON.parse(raw);
+        posted.push(body);
+        send(202, { id: body.event, link: { rel: "extracts", href: `/reports/raw/${body.event}` } });
+      });
+      return;
+    }
+    if (u.pathname.startsWith("/v2/reports/raw/")) {
+      const id = decodeURIComponent(u.pathname.slice(16));
+      polls[id] = (polls[id] ?? 0) + 1;
+      if (polls[id] === 1) return send(200, { id, status: "PENDING" });
+      return send(200, { id, status: "COMPLETED", links: [{ link: { rel: "extraction", href: `${url}/files/${encodeURIComponent(id)}` } }] });
+    }
+    if (u.pathname === "/v2/agents") return send(200, { agents: [{ id: "a1", first_name: "Laura", last_name: "Pimentel" }] });
+    send(404, {});
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const addr = server.address();
+  url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+});
+afterAll(() => server.close());
+
+const env = (key = KEY) => ({
+  FRESHCHAT_API_URL: `${url}/v2/`,
+  FRESHCHAT_API_KEY: key,
+  FRESHCHAT_CHANNELS: "YamaMi",
+  FRESHCHAT_POLL_MS: "5",
+  STORE_FILE: join(mkdtempSync(join(tmpdir(), "fc-")), "store.json"),
+});
+
+describe("buildBrief with Freshchat", () => {
+  it("shows the live YamaMi card and check; CDS stays not connected", async () => {
+    const d = await buildBrief(NOW, env());
+    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([["YamaMi support", "4 open · 1 waiting"]]);
+    expect(d.support.offline.map((o) => o.label)).toEqual(["CDS support"]);
+    expect(d.checks.find((c) => c.source === "Freshchat · YamaMi")?.metrics[0]).toEqual({ v: "4", k: "open" });
+    expect(d.sources.find((s) => s.name === "Freshchat")).toEqual({ name: "Freshchat", t: "10:00", state: "live" });
+    expect(posted[0]).toEqual({ start: "2026-11-02T14:00:00.000Z", end: "2026-12-02T14:00:00.000Z", event: "Conversation-Created", format: "csv" });
+  });
+
+  it("reuses the saved snapshot instead of new reports for 15 minutes", async () => {
+    const e = env();
+    await buildBrief(NOW, e);
+    const before = posted.length;
+    const d = await buildBrief(NOW + 5 * 60_000, e);
+    expect(posted.length).toBe(before);
+    expect(d.support.teams[0].headline).toBe("4 open · 1 waiting");
+  });
+
+  it("on a wrong key shows “couldn’t reach Freshchat”", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = await buildBrief(NOW, env("wrong"));
+    expect(d.support.teams).toEqual([]);
+    expect(d.support.offline.find((o) => o.label === "YamaMi support")?.text).toBe("Couldn’t reach Freshchat just now. Trying again in a few minutes.");
+    expect(d.sources.find((s) => s.name === "Freshchat")?.state).toBe("error");
+    err.mockRestore();
+  });
+
+  it("unzips a stored zip too", () => {
+    const data = Buffer.from("a,b\n1,2");
+    const z = zip("x.csv", data);
+    z.writeUInt16LE(0, 8); // stored
+    const stored = Buffer.concat([z.subarray(0, 30 + 5), data]);
+    stored.writeUInt32LE(data.length, 18);
+    expect(unzipFirst(stored).toString()).toBe("a,b\n1,2");
+  });
+});

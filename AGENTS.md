@@ -35,8 +35,10 @@ support doing, what did I decide, and is everything else fine.
   Vercel). **LinkedIn is built** — waiting for LinkedIn to approve the CDS app's
   Community Management API (Development tier) request; then env vars + Upstash
   + one-time "connect". **Freshdesk (CDS) is built** — goes live once
-  `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` are set in Vercel. Calendar, CRM
-  (Key clients), content and business pulse have no source yet.
+  `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` are set in Vercel. Calendly is live.
+  Freshchat (YamaMi support) and CRM (Key clients) are built on branch
+  `claude/freshchat-crm`, waiting for a check against the real accounts.
+  Content and business pulse have no source yet.
 - **No sample data in production.** Since 2026-12-02 the page only shows data
   from connected sources; everything else says "Not connected" (the user's
   choice). The design's sample brief is only shown with `BRIEF_DEMO=1` (for
@@ -89,6 +91,8 @@ src/server/brief.ts           getBriefData(): 'use cache' + cacheLife("brief") �
                               integration patched in; failures show "couldn't reach X"
 src/server/clickup/           api.ts (client) · adapt.ts (pure mapping, tested) · index.ts (loader + env config)
 src/server/freshdesk/         api.ts (client) · adapt.ts (pure metrics, tested) · index.ts (loader + env config)
+src/server/freshchat/         api.ts (reports client, CSV/zip) · adapt.ts (pure, tested) · index.ts (loader + store snapshot)
+src/server/crm/               api.ts (Freshworks CRM client) · adapt.ts (pure Key clients mapping, tested) · index.ts (loader)
 src/server/calendly/          api.ts (client) · adapt.ts (pure mapping) · index.ts (loader) · calendly.test.ts
 src/server/linkedin/          config · oauth · api (client) · adapt (pure, tested) · index (loader, connect)
                               · routes (helpers for the two API routes)
@@ -249,6 +253,30 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   user's "Tickets" API key (Basic auth, password "X"). Not yet checked against
   the real account. The CRM and Conversations keys exist but aren't used yet
   (CRM could feed Key clients: contract value + renewal dates).
+- **Freshchat / Conversations → "YamaMi support"** (built 2026-12-09, not yet
+  checked against the real account): Freshchat has no "list conversations"
+  API, so it uses raw reports (POST /v2/reports/raw, poll, download CSV, maybe
+  zipped): Conversation-Created, First-Response-Time, Conversation-Resolved,
+  Conversation-Agent-Assigned (optional), 30 days each, one at a time, plus
+  /v2/agents for names. Snapshot in the store, refreshed every
+  `FRESHCHAT_REFRESH_MINUTES` (15); a failing refresh keeps a <2h old
+  snapshot. Rules in `freshchat/adapt.ts`: open = last (re)open after last
+  resolve; Within SLA = first reply within `FRESHCHAT_FIRST_REPLY_MINUTES`
+  (60), open chats with no reply past it count as missed; "Waiting" = open,
+  no reply, past target; owner = last assignee, else first replier. Scope to
+  YamaMi with `FRESHCHAT_CHANNELS` / `FRESHCHAT_GROUPS` (name contains).
+  Replaces the "YamaMi support" card + check (source "Freshchat · YamaMi");
+  adds "Freshchat" to Sources.
+- **CRM → Key clients (04)** (built 2026-12-09, field names to confirm with
+  /api/setup/freshworks): default = open deals (won/lost stages dropped,
+  optional `CRM_PIPELINE`) with `expected_close` in the next 60 days, value
+  `amount`, account name/industry via `include=sales_account`. Or
+  `CRM_RENEWALS_FROM=accounts` + `CRM_RENEWAL_FIELD`. Health: Freshdesk open /
+  overdue tickets for the same company (name match, `normName`) and the
+  account's `last_contacted` (risk = overdue ticket and renews ≤30 days, or ≥3
+  overdue; watch = any overdue, ≥3 open, or no contact for 30+ days). Signal
+  and move are generated from those. Runway axis dates come from today
+  (`clientsAxis`). Adds "CRM" to Sources.
 - **Calendly** (`CALENDLY_API_TOKEN`, personal access token, read scopes):
   /users/me → active scheduled events Mon–Sun (Curaçao) → invitees of today's
   meetings (≤12 calls). Feeds "Today's calendar", the focus dial and hero

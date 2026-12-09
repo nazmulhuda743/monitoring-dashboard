@@ -4,7 +4,7 @@
  */
 import type { ToneName } from "@/lib/tones";
 
-export type SourceName = "Freshdesk" | "ClickUp" | "LinkedIn" | "Calendar";
+export type SourceName = "Freshdesk" | "Freshchat" | "CRM" | "ClickUp" | "LinkedIn" | "Calendar";
 
 export type NeedId = string;
 export type NeedStatus = "done" | "later";
@@ -285,6 +285,8 @@ export interface BriefData {
   calendarFooter: string;
   /** Section 04: key clients with renewals in the next 60 days. */
   clients: Client[];
+  /** Axis labels under the renewal runway (live data); the design's when absent. */
+  clientsAxis?: { t: string; left: number; tx: string }[];
   /** Section 05: posts to approve. */
   posts: Post[];
   /** Business pulse strip under the summary cards. */

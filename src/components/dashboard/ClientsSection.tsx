@@ -15,7 +15,9 @@ const LABEL_ALIGN = { c: "center", r: "right", l: "left" } as const;
 const LABEL_ITEMS = { c: "center", r: "flex-end", l: "flex-start" } as const;
 
 /** Timeline of renewals over the next 60 days; bubble size = contract value. */
-function RenewalRunway({ clients }: { clients: Client[] }) {
+function RenewalRunway({ clients, axis = runwayAxis }: { clients: Client[]; axis?: { t: string; left: number; tx: string }[] }) {
+  // Biggest contract = biggest bubble (the design's scale tops out at $240k).
+  const maxK = Math.max(MAX_VALUE_K, ...clients.map((c) => c.valueK));
   return (
     <div className="glass flex flex-col gap-2 px-6 pt-[22px] pb-[18px]">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -30,7 +32,7 @@ function RenewalRunway({ clients }: { clients: Client[] }) {
         <div className="absolute top-[79px] left-0 h-5 w-0.5 rounded-[1px] bg-fg" style={{ boxShadow: "0 0 12px rgba(255,255,255,.7)" }} />
         {clients.map((c) => {
           const h = HEALTH[c.h];
-          const size = Math.round(12 + (c.valueK / MAX_VALUE_K) * 20);
+          const size = Math.round(12 + (c.valueK / maxK) * 20);
           const { top, anchor } = c.runway;
           return (
             <div key={c.name} className="absolute top-0 bottom-0 w-0" style={{ left: `${((c.daysOut / RUNWAY_DAYS) * 100).toFixed(1)}%` }}>
@@ -53,7 +55,7 @@ function RenewalRunway({ clients }: { clients: Client[] }) {
         })}
       </div>
       <div className="relative mx-2 h-3.5">
-        {runwayAxis.map((a) => (
+        {axis.map((a) => (
           <span key={a.t} className="absolute top-0 font-mono text-[10.5px] whitespace-nowrap text-dim-2" style={{ left: `${a.left}%`, transform: a.tx }}>
             {a.t}
           </span>
@@ -65,7 +67,7 @@ function RenewalRunway({ clients }: { clients: Client[] }) {
   );
 }
 
-export function ClientsSection({ clients, offline }: { clients: Client[]; offline?: string }) {
+export function ClientsSection({ clients, axis, offline }: { clients: Client[]; axis?: { t: string; left: number; tx: string }[]; offline?: string }) {
   const n = (h: ClientHealth) => clients.filter((c) => c.h === h).length;
   const total = clients.reduce((k, c) => k + c.valueK, 0);
   const pills = [
@@ -82,7 +84,7 @@ export function ClientsSection({ clients, offline }: { clients: Client[]; offlin
       {clients.length > 0 && (
       <>
       <PillRow pills={pills} />
-      <RenewalRunway clients={clients} />
+      <RenewalRunway clients={clients} axis={axis} />
       <div className="glass px-5 pt-0.5 pb-1">
         {clients.map((c, i) => {
           const h = HEALTH[c.h];

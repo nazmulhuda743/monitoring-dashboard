@@ -3,6 +3,7 @@ import "server-only";
 import type { Check, Need, SupportTeam } from "@/data/types";
 import { type AutomatedMail, buildSupportTeam, isFlooded, mapEscalationNeeds, mapFloodNeed, pickEscalations, splitAutomated } from "./adapt";
 import { createFreshdeskClient } from "./api";
+import { normName } from "../crm/adapt";
 
 /**
  * Settings, all from environment variables (Vercel → Settings → Environment
@@ -33,6 +34,8 @@ export interface FreshdeskBrief {
   needs: Need[];
   /** Automated mail left out of the numbers. */
   automated: AutomatedMail;
+  /** Open / overdue tickets per company (normalised name), for Key clients. */
+  byCompany: Record<string, { open: number; overdue: number }>;
 }
 
 const DAY = 86_400_000;
@@ -46,9 +49,13 @@ export async function loadFreshdesk(cfg: FreshdeskConfig, now: number): Promise<
   const { real: tickets, automated } = splitAutomated(all, now);
   const { team, check } = buildSupportTeam({ label: "CDS support", tickets, agents, now, automated });
 
-  // Company names only for the few escalated tickets (≤3 extra calls).
+  // Company names for escalated tickets first, then for other open tickets
+  // (Key clients matches CRM accounts by name); at most 25 lookups.
   const picked = pickEscalations(tickets, now);
-  const ids = [...new Set(picked.map((e) => e.t.company_id).filter((id): id is number => id != null))];
+  const openTickets = tickets.filter((t) => t.status !== 4 && t.status !== 5);
+  const ids = [
+    ...new Set([...picked.map((e) => e.t.company_id), ...openTickets.map((t) => t.company_id)].filter((id): id is number => id != null)),
+  ].slice(0, 25);
   const companies = new Map<number, string>();
   await Promise.all(
     ids.map(async (id) => {
@@ -61,5 +68,13 @@ export async function loadFreshdesk(cfg: FreshdeskConfig, now: number): Promise<
   );
   const needs = mapEscalationNeeds(picked, { agents, companies, now, ticketUrl: (id) => `https://${cfg.domain}/a/tickets/${id}` });
   if (isFlooded(automated)) needs.unshift(mapFloodNeed(automated, `https://${cfg.domain}/a/tickets/filters/all_tickets`));
-  return { team, check, needs, automated };
+  const byCompany: FreshdeskBrief["byCompany"] = {};
+  for (const t of openTickets) {
+    const name = t.company_id != null ? companies.get(t.company_id) : undefined;
+    if (!name) continue;
+    const c = (byCompany[normName(name)] ??= { open: 0, overdue: 0 });
+    c.open++;
+    if (t.due_by && Date.parse(t.due_by) < now) c.overdue++;
+  }
+  return { team, check, needs, automated, byCompany };
 }

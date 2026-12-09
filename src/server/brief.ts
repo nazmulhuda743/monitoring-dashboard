@@ -6,6 +6,8 @@ import type { BriefData, Check, OfflinePart, SourceInfo } from "@/data/types";
 import { formatBusinessTime } from "@/lib/business-time";
 import { calendlyConfigFromEnv, loadCalendly } from "./calendly";
 import { clickUpConfigFromEnv, loadClickUp } from "./clickup";
+import { crmClientsConfigFromEnv, loadCrmClients } from "./crm";
+import { freshchatConfigFromEnv, loadFreshchat } from "./freshchat";
 import { freshdeskConfigFromEnv, loadFreshdesk } from "./freshdesk";
 import { summarizeSupport } from "./freshdesk/adapt";
 import { mapLinkedInCheck } from "./linkedin/adapt";
@@ -43,14 +45,14 @@ export const OFFLINE: Record<OfflinePart, string> = {
 };
 const OFFLINE_CHECK: Record<string, string> = {
   "Freshdesk · CDS": "Freshdesk isn’t connected yet.",
-  "Freshdesk · YamaMi": "YamaMi’s Freshdesk isn’t connected yet.",
+  "Freshdesk · YamaMi": "YamaMi chat (Freshchat) isn’t connected yet.",
   ClickUp: "ClickUp isn’t connected yet.",
   LinkedIn: "LinkedIn isn’t connected yet.",
   Calendar: "No calendar is connected yet.",
 };
 const SUPPORT_OFFLINE = {
   cds: { label: "CDS support", text: "Freshdesk isn’t connected yet. Tickets, reply times and each agent’s SLA will show here." },
-  yamami: { label: "YamaMi support", text: "YamaMi’s Freshdesk isn’t connected yet." },
+  yamami: { label: "YamaMi support", text: "YamaMi chat (Freshchat) isn’t connected yet. Open chats, reply times and who is answering will show here." },
 };
 const failed = (source: string) => `Couldn’t reach ${source} just now. Trying again in a few minutes.`;
 
@@ -123,9 +125,11 @@ export async function buildBrief(now: number, env: Record<string, string | undef
   }
 
   const fdCfg = freshdeskConfigFromEnv(env);
+  let ticketsByCompany: Record<string, { open: number; overdue: number }> = {};
   if (fdCfg) {
     try {
       const fd = await loadFreshdesk(fdCfg, now);
+      ticketsByCompany = fd.byCompany;
       // Live CDS card replaces the sample one; YamaMi support stays as it was.
       const others = data.support.teams.filter((tm) => tm.label !== "CDS support");
       const teams = [fd.team, ...others];
@@ -141,6 +145,47 @@ export async function buildBrief(now: number, env: Record<string, string | undef
         setCheck("Freshdesk · CDS", { offline: failed("Freshdesk") });
       }
       setSource("Freshdesk", { state: "error" });
+    }
+  }
+
+  const crmCfg = crmClientsConfigFromEnv(env);
+  if (crmCfg) {
+    if (!data.sources.some((s) => s.name === "CRM")) data.sources = [...data.sources, { name: "CRM", t: "", state: "off" }];
+    try {
+      const crm = await loadCrmClients(crmCfg, ticketsByCompany, now);
+      data.clients = crm.clients;
+      data.clientsAxis = crm.axis;
+      // Energy visual: clients at risk instead of the sample one.
+      data.otherPulls = [
+        ...data.otherPulls.filter((p) => p.t !== "Banco del Sur"),
+        ...crm.clients.filter((c) => c.h === "risk").slice(0, 2).map((c) => ({ c: "#F26B5E", t: c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name })),
+      ];
+      online("clients");
+      setSource("CRM", { state: "live", t: formatBusinessTime(new Date(now)) });
+    } catch (err) {
+      console.error("[brief] CRM failed:", err instanceof Error ? err.message : err);
+      failing(failed("the CRM"), "clients");
+      setSource("CRM", { state: "error" });
+    }
+  }
+
+  const fcCfg = freshchatConfigFromEnv(env);
+  if (fcCfg) {
+    if (!data.sources.some((s) => s.name === "Freshchat")) data.sources = [...data.sources, { name: "Freshchat", t: "", state: "off" }];
+    try {
+      const fc = await loadFreshchat(fcCfg, getStore(env), now);
+      // Live chat card replaces the sample YamaMi card; CDS stays as it is.
+      const teams = [...data.support.teams.filter((tm) => tm.label !== "YamaMi support" && tm.label !== fc.team.label), fc.team];
+      data.support = { teams, summary: summarizeSupport(teams), offline: data.support.offline.filter((o) => o.label !== "YamaMi support") };
+      data.checks = data.checks.map((c) => (c.source === "Freshdesk · YamaMi" ? fc.check : c));
+      setSource("Freshchat", { state: "live", t: formatBusinessTime(new Date(fc.fetchedAt)) });
+    } catch (err) {
+      console.error("[brief] Freshchat failed:", err instanceof Error ? err.message : err);
+      if (!demo) {
+        data.support.offline = data.support.offline.map((o) => (o.label === "YamaMi support" ? { ...o, text: failed("Freshchat") } : o));
+        setCheck("Freshdesk · YamaMi", { offline: failed("Freshchat") });
+      }
+      setSource("Freshchat", { state: "error" });
     }
   }
 
