@@ -56,9 +56,17 @@ export function subjectKey(s: string): string {
 export async function checkFreshdesk(env: Env = process.env, now = Date.now()) {
   const cfg = freshdeskConfigFromEnv(env);
   if (!cfg) return { configured: false };
+  let rateLimited = 0;
   const auth = `Basic ${Buffer.from(`${cfg.apiKey}:X`).toString("base64")}`;
   const get = async <T,>(path: string): Promise<T> => {
-    const res = await fetch(`${cfg.baseUrl}/api/v2${path}`, { headers: { Authorization: auth }, cache: "no-store" });
+    let res = await fetch(`${cfg.baseUrl}/api/v2${path}`, { headers: { Authorization: auth }, cache: "no-store" });
+    if (res.status === 429) {
+      // Rate limited: wait as long as Freshdesk asks (max 20 s), then try once more.
+      const wait = Math.min(20, Number(res.headers.get("retry-after")) || 5);
+      rateLimited = Math.max(rateLimited, wait);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      res = await fetch(`${cfg.baseUrl}/api/v2${path}`, { headers: { Authorization: auth }, cache: "no-store" });
+    }
     if (!res.ok) throw new Error(`${path.split("?")[0]} → HTTP ${res.status}`);
     return (await res.json()) as T;
   };
@@ -73,16 +81,14 @@ export async function checkFreshdesk(env: Env = process.env, now = Date.now()) {
     safe(async () => (await get<{ total: number }>(`/search/tickets?query=${encodeURIComponent(`"${q}"`)}`)).total);
   const date = (d: number) => new Date(d).toISOString().slice(0, 10);
 
-  // Whole-account totals (Freshdesk search; 1 call each).
-  const [open, pending, resolved, closed, openUnassigned, created7, created30] = await Promise.all([
-    total("status:2"),
-    total("status:3"),
-    total("status:4"),
-    total("status:5"),
-    total("status:2 AND agent_id:null"),
-    total(`created_at:>'${date(now - 7 * DAY)}'`),
-    total(`created_at:>'${date(now - 30 * DAY)}'`),
-  ]);
+  // Whole-account totals (Freshdesk search; 1 call each, one at a time).
+  const open = await total("status:2");
+  const pending = await total("status:3");
+  const resolved = await total("status:4");
+  const closed = await total("status:5");
+  const openUnassigned = await total("status:2 AND agent_id:null");
+  const created7 = await total(`created_at:>'${date(now - 7 * DAY)}'`);
+  const created30 = await total(`created_at:>'${date(now - 30 * DAY)}'`);
 
   // Newest 100 tickets ever created (any status).
   const newest = await safe(() =>
@@ -91,10 +97,14 @@ export async function checkFreshdesk(env: Env = process.env, now = Date.now()) {
   // What the dashboard reads: updated in the last 30 days (up to 10 pages).
   const window: Row[] = [];
   let capped = false;
+  let windowError: string | undefined;
   const since = new Date(now - 30 * DAY).toISOString().replace(/\.\d{3}Z$/, "Z");
   for (let page = 1; page <= 10; page++) {
     const batch = await safe(() => get<Row[]>(`/tickets?updated_since=${since}&per_page=100&page=${page}`));
-    if (!Array.isArray(batch)) break;
+    if (!Array.isArray(batch)) {
+      windowError = batch.error;
+      break;
+    }
     window.push(...batch);
     if (batch.length < 100) break;
     if (page === 10) capped = true;
@@ -130,7 +140,8 @@ export async function checkFreshdesk(env: Env = process.env, now = Date.now()) {
           ...summary(newest),
         }
       : newest,
-    dashboardWindow: { updatedSince: since, capped, ...summary(window) },
+    rateLimitedSeconds: rateLimited,
+    dashboardWindow: { updatedSince: since, capped, error: windowError, ...summary(window) },
     groups: Array.isArray(groups) ? groups.map((g) => g.name) : groups,
   };
 }
