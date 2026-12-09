@@ -1,6 +1,9 @@
 import "server-only";
 
+import { subjectKey } from "./adapt";
 import { freshdeskConfigFromEnv } from "./index";
+
+export { subjectKey };
 
 /**
  * Read-only "what does this Freshdesk account look like?" check behind
@@ -40,18 +43,6 @@ const count = <T,>(xs: T[], key: (x: T) => string) => {
   return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]));
 };
 
-/** "Re: [#123] Weekly digest – 3 Dec" → "weekly digest" (numbers/dates/prefixes removed). */
-export function subjectKey(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/^((re|fw|fwd|aw)\s*:\s*)+/g, "")
-    .replace(/\[[^\]]*\]/g, "")
-    .replace(/[0-9]+/g, "#")
-    .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/g, "")
-    .replace(/[^a-z#]+/g, " ")
-    .replace(/#( #)+/g, "#")
-    .trim();
-}
 
 export async function checkFreshdesk(env: Env = process.env, now = Date.now()) {
   const cfg = freshdeskConfigFromEnv(env);

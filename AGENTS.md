@@ -95,6 +95,7 @@ src/server/linkedin/          config · oauth · api (client) · adapt (pure, te
 src/server/store.ts           key-value store: Upstash Redis on Vercel, .data/store.json locally
 src/app/api/linkedin/{connect,callback}/route.ts   one-time OAuth "Allow LinkedIn" flow
 src/app/api/health/route.ts   GET /api/health — integration states + counts (no secrets)
+src/app/api/setup/freshdesk    GET — whole-account ticket counts, sources, repeated (automated) subjects
 src/app/api/setup/freshworks  GET — live check of the CRM + Freshchat keys (field/view names,
                               counts, which endpoints answer; no records) — src/server/freshworks/check.ts
 src/test/                     ClickUp fixtures, fake ClickUp server, test stubs
@@ -237,6 +238,13 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   table lists every agent plus an "Unassigned" row (tickets with no
   `responder_id`; never counted as a person slipping). The card's note lists the most overdue tickets
   ("Live" tag) — the design's hand-written notes can't come from the API.
+  Automated mail (Zapier error emails, bounces, auto-replies, or any subject
+  repeated ≥100× in 30 days — `splitAutomated`) is left out of every number;
+  the note says how many, and ≥20 in 7 days adds a red "Freshdesk is flooded"
+  card to 01 and marks the team "Flooded" (real case Dec 2026: a failing
+  Zapier zap mailed the support inbox → ~90 junk tickets/day). Teams with
+  unowned open tickets say so in the summary. `GET /api/setup/freshdesk` =
+  whole-account counts (search API), sources, groups, repeated subjects.
   ~2–12 calls per refresh (Freshdesk limits are per minute, ≥50). Key is the
   user's "Tickets" API key (Basic auth, password "X"). Not yet checked against
   the real account. The CRM and Conversations keys exist but aren't used yet

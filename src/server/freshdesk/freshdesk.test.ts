@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mockBrief } from "@/data/brief";
 import { buildBrief } from "../brief";
-import { buildSupportTeam, fmtHM, mapEscalationNeeds, pickEscalations, summarizeSupport } from "./adapt";
+import { buildSupportTeam, fmtHM, isFlooded, mapEscalationNeeds, mapFloodNeed, pickEscalations, splitAutomated, subjectKey, summarizeSupport } from "./adapt";
 import type { FdAgent, FdTicket } from "./api";
 
 // Wednesday 2 Dec 2026, 10:00 in Curaçao (UTC−4).
@@ -90,7 +90,50 @@ describe("buildSupportTeam", () => {
     expect(summarizeSupport(mockBrief.support.teams)).toEqual({
       lead: "Mostly on time.",
       text: "97% of tickets across both teams were answered within SLA. 1 person is behind.",
+      tone: "mint",
     });
+  });
+});
+
+describe("automated mail (e.g. a broken Zapier zap mailing the support inbox)", () => {
+  const zap = (id: number, daysAgo: number) =>
+    ticket(id, {
+      subject: `Possible error on your "Create ClickUp Task when a FD ticket is created" (Sonia) Zap #${id}`,
+      created_at: iso(NOW - daysAgo * 24 * H),
+      due_by: iso(NOW - H),
+      responder_id: null,
+      stats: stats(null),
+    });
+  const flood = Array.from({ length: 25 }, (_, i) => zap(100 + i, i % 10));
+  const repeated = Array.from({ length: 100 }, (_, i) => ticket(200 + i, { subject: `Weekly digest ${i + 1} Dec`, responder_id: null, created_at: iso(NOW - 20 * 24 * H) }));
+  const form = Array.from({ length: 30 }, (_, i) => ticket(400 + i, { subject: `YamaMi Urgent Request - YM-${i}`, created_at: iso(NOW - 40 * 24 * H) }));
+  const { real, automated } = splitAutomated([...TICKETS, ...flood, ...repeated, ...form], NOW);
+
+  it("splits machine-sent and flooding subjects from customer tickets", () => {
+    expect(real.map((t) => t.id)).toEqual([1, 2, 3, 4, 5, ...form.map((t) => t.id)]); // 30 identical form subjects stay customers
+    expect(automated).toMatchObject({ total: 125, lastWeek: 21 });
+    expect(automated.top.map((g) => g.n)).toEqual([100, 25]);
+    expect(subjectKey("Re: [#12] Weekly digest – 3 Dec 2026")).toBe("weekly digest #");
+  });
+
+  it("leaves them out of the numbers, says so, and raises a flood card", () => {
+    const big = { ...automated, lastWeek: 30 };
+    const { team, check } = buildSupportTeam({ label: "CDS support", tickets: TICKETS, agents: AGENTS, now: NOW, automated: big });
+    expect(team.headline).toBe("4 open · 1 overdue");
+    expect(team).toMatchObject({ status: "Flooded", tone: "red", noteTag: "Flood", noteTone: "red" });
+    expect(team.note).toMatch(/^125 automated emails \(100× “Weekly digest 1 Dec”, 25× “Possible error on your/);
+    expect(check.ok).toBe(false);
+    expect(check.verdict).toMatch(/^Flooded: 30 automated emails this week\./);
+    expect(summarizeSupport([team]).text).toContain("Automated emails are flooding Freshdesk");
+    const need = mapFloodNeed(big, "https://x/a/tickets");
+    expect(need).toMatchObject({ id: "fd-flood", tone: "red", due: "30 this week", url: "https://x/a/tickets", overdue: true });
+    expect(isFlooded({ ...automated, lastWeek: 19 })).toBe(false);
+  });
+
+  it("calls out tickets nobody owns", () => {
+    const { team } = buildSupportTeam({ label: "CDS support", tickets: [ticket(9, { responder_id: null })], agents: AGENTS, now: NOW });
+    expect(team.status).toBe("1 without an owner");
+    expect(summarizeSupport([team])).toMatchObject({ text: expect.stringContaining("1 open ticket has no owner."), tone: "amber" });
   });
 });
 

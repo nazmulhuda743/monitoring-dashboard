@@ -279,7 +279,7 @@ export interface BriefData {
   /** Section 06: LinkedIn company page analytics (sample until connected). */
   linkedin: LinkedInSummary;
   /** Section 07: live support teams, plus teams without a source yet. */
-  support: { summary: { lead: string; text: string }; teams: SupportTeam[]; offline: { label: string; text: string }[] };
+  support: { summary: { lead: string; text: string; tone?: ToneName }; teams: SupportTeam[]; offline: { label: string; text: string }[] };
   /** Today's calendar (focus dial + meeting list). */
   schedule: CalendarEvent[];
   calendarFooter: string;

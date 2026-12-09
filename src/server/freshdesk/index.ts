@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Check, Need, SupportTeam } from "@/data/types";
-import { buildSupportTeam, mapEscalationNeeds, pickEscalations } from "./adapt";
+import { type AutomatedMail, buildSupportTeam, isFlooded, mapEscalationNeeds, mapFloodNeed, pickEscalations, splitAutomated } from "./adapt";
 import { createFreshdeskClient } from "./api";
 
 /**
@@ -31,6 +31,8 @@ export interface FreshdeskBrief {
   check: Check;
   /** Tickets going wrong, for "What needs you today". */
   needs: Need[];
+  /** Automated mail left out of the numbers. */
+  automated: AutomatedMail;
 }
 
 const DAY = 86_400_000;
@@ -38,8 +40,11 @@ const DAY = 86_400_000;
 export async function loadFreshdesk(cfg: FreshdeskConfig, now: number): Promise<FreshdeskBrief> {
   const fd = createFreshdeskClient({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey });
   // 30 days of updates covers this week's metrics and almost every open ticket.
-  const [tickets, agents] = await Promise.all([fd.ticketsUpdatedSince(new Date(now - 30 * DAY)), fd.agents()]);
-  const { team, check } = buildSupportTeam({ label: "CDS support", tickets, agents, now });
+  const [all, agents] = await Promise.all([fd.ticketsUpdatedSince(new Date(now - 30 * DAY)), fd.agents()]);
+  // Machine-sent mail (e.g. a broken Zapier zap mailing the support inbox) is
+  // counted separately so it can't drown out the customers.
+  const { real: tickets, automated } = splitAutomated(all, now);
+  const { team, check } = buildSupportTeam({ label: "CDS support", tickets, agents, now, automated });
 
   // Company names only for the few escalated tickets (≤3 extra calls).
   const picked = pickEscalations(tickets, now);
@@ -55,5 +60,6 @@ export async function loadFreshdesk(cfg: FreshdeskConfig, now: number): Promise<
     }),
   );
   const needs = mapEscalationNeeds(picked, { agents, companies, now, ticketUrl: (id) => `https://${cfg.domain}/a/tickets/${id}` });
-  return { team, check, needs };
+  if (isFlooded(automated)) needs.unshift(mapFloodNeed(automated, `https://${cfg.domain}/a/tickets/filters/all_tickets`));
+  return { team, check, needs, automated };
 }

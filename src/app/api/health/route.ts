@@ -22,6 +22,6 @@ export async function GET() {
       decisionsThisWeek: d.pastDecisions.filter((x) => x.src === "CLICKUP").length,
     },
     calendar: { meetingsToday: d.schedule.length },
-    freshdesk: Object.fromEntries(d.support.teams.map((tm) => [tm.label, tm.headline])),
+    freshdesk: Object.fromEntries(d.support.teams.map((tm) => [tm.label, `${tm.headline} · ${tm.status}`])),
   });
 }

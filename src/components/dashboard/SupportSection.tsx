@@ -1,5 +1,5 @@
 import type { BriefData, SupportAgent } from "@/data/types";
-import { T, type Tone } from "@/lib/tones";
+import { T, type Tone, type ToneName } from "@/lib/tones";
 import { Eyebrow, NotConnected, Pill, Section, SectionHeader } from "@/components/ui/primitives";
 
 const COLS = "minmax(110px,1.6fr) 36px 48px 60px 44px 92px";
@@ -8,6 +8,14 @@ const AGENT_STATUS: Record<SupportAgent["status"], [string, Tone]> = { ok: ["On 
 const slaColor = (v: number) => (v >= 95 ? "#1FE0A0" : v >= 90 ? "#F5B13D" : "#F26B5E");
 /** Bar height: 80% → 4px floor, 100% → 56px. */
 const barHeight = (v: number) => Math.max(4, Math.round(((v - 80) / 20) * 56));
+
+/** Note box under the agent table (blue/mint as in the design; red when Freshdesk is flooded). */
+const NOTE_BOX: Partial<Record<ToneName, { background: string; border: string }>> = {
+  mint: { background: "rgba(31,224,160,.05)", border: "1px solid rgba(31,224,160,.2)" },
+  blue: { background: "rgba(76,141,246,.05)", border: "1px solid rgba(76,141,246,.2)" },
+  red: { background: "rgba(242,107,94,.06)", border: "1px solid rgba(242,107,94,.25)" },
+  amber: { background: "rgba(245,177,61,.05)", border: "1px solid rgba(245,177,61,.2)" },
+};
 
 const NUM = "text-right font-mono text-[12.5px]";
 
@@ -18,7 +26,7 @@ export function SupportSection({ support }: { support: BriefData["support"] }) {
       <SectionHeader num="07" title="Support team" meta="Freshdesk · last 7 days · is everyone answering on time?" />
       {supportTeams.length > 0 && (
         <p className="m-0 max-w-[80ch] text-[14.5px] leading-[1.6] text-pretty text-muted">
-          <strong className="font-semibold text-mint">{supportSummary.lead}</strong> {supportSummary.text}
+          <strong className="font-semibold" style={{ color: T[supportSummary.tone ?? "mint"].fg }}>{supportSummary.lead}</strong> {supportSummary.text}
         </p>
       )}
       {supportTeams.map((tm) => {
@@ -124,7 +132,7 @@ export function SupportSection({ support }: { support: BriefData["support"] }) {
               </div>
               <div
                 className="mt-3.5 flex items-baseline gap-2.5 rounded-[14px] px-3.5 py-3"
-                style={{ background: note.fg === T.mint.fg ? "rgba(31,224,160,.05)" : "rgba(76,141,246,.05)", border: `1px solid ${note.fg === T.mint.fg ? "rgba(31,224,160,.2)" : "rgba(76,141,246,.2)"}` }}
+                style={NOTE_BOX[tm.noteTone] ?? NOTE_BOX.blue}
               >
                 <Pill tone={note}>{tm.noteTag}</Pill>
                 <span className="text-[13px] leading-[1.55] text-fg-3">{tm.note}</span>

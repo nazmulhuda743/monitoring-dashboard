@@ -12,6 +12,7 @@
  * - "Overdue": open tickets past their resolution due time (due_by).
  */
 import type { Check, Need, SupportAgent, SupportTeam } from "@/data/types";
+import type { ToneName } from "@/lib/tones";
 import { BUSINESS_TZ } from "@/lib/business-time";
 import type { FdAgent, FdTicket } from "./api";
 
@@ -59,6 +60,8 @@ export interface SupportBuildInput {
   now: number;
   /** Calendar days for the daily SLA bars (default Curaçao). */
   timeZone?: string;
+  /** Automated mail already taken out of `tickets` (shown in the note). */
+  automated?: AutomatedMail;
 }
 
 export interface SupportBuildResult {
@@ -68,7 +71,7 @@ export interface SupportBuildResult {
   slaPct: number | null;
 }
 
-export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSINESS_TZ }: SupportBuildInput): SupportBuildResult {
+export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSINESS_TZ, automated }: SupportBuildInput): SupportBuildResult {
   const weekAgo = now - 7 * DAY;
   const createdInWindow = tickets.filter((t) => ms(t.created_at) >= weekAgo);
   const resolvedInWindow = tickets.filter((t) => ms(t.stats?.resolved_at) >= weekAgo);
@@ -153,15 +156,27 @@ export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSIN
   const slaOk = sla == null || sla >= SLA_TARGET;
 
   const oldestOverdue = [...overdue].sort((a, b) => ms(a.due_by) - ms(b.due_by)).slice(0, 3);
-  const note = overdue.length
+  const flooded = isFlooded(automated);
+  const unowned = unOpen.length;
+  const overdueNote = overdue.length
     ? `Most overdue: ${oldestOverdue.map((t) => `#${t.id} ${t.subject}`).join(" · ")}.`
     : "No open ticket is past its due time.";
+  const note =
+    automated && automated.total
+      ? `${fmtN(automated.total)} automated emails (${automated.top.map((g) => `${fmtN(g.n)}× “${g.subject}”`).join(", ")}) are left out of these numbers. ${overdueNote}`
+      : overdueNote;
 
   const team: SupportTeam = {
     label,
     headline: `${open.length} open · ${overdue.length} overdue`,
-    status: slippingCount ? `${slippingCount} ${slippingCount === 1 ? "person" : "people"} slipping` : "On time",
-    tone: slippingCount || !slaOk ? "amber" : "mint",
+    status: flooded
+      ? "Flooded"
+      : slippingCount
+        ? `${slippingCount} ${slippingCount === 1 ? "person" : "people"} slipping`
+        : unowned
+          ? `${unowned} without an owner`
+          : "On time",
+    tone: flooded ? "red" : slippingCount || !slaOk || unowned ? "amber" : "mint",
     metrics: [
       { k: "Within SLA", v: slaLabel, tone: slaOk ? "mint" : "amber" },
       { k: "Avg 1st reply", v: fmtHM(mean(firstReplies)) },
@@ -171,16 +186,16 @@ export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSIN
     trend,
     trendDays,
     agents: agentRows,
-    noteTag: "Live",
+    noteTag: flooded ? "Flood" : "Live",
     note,
-    noteTone: "blue",
+    noteTone: flooded ? "red" : "blue",
   };
 
   const check: Check = {
     source: "Freshdesk · CDS",
     title: "CDS support",
-    verdict: `${slaLabel} answered on time. ${overdue.length ? `${overdue.length} overdue; details in Support team.` : "Nothing overdue."}`,
-    ok: slaOk,
+    verdict: `${flooded && automated ? `Flooded: ${fmtN(automated.lastWeek)} automated emails this week. ` : ""}${slaLabel} answered on time. ${overdue.length ? `${overdue.length} overdue; details in Support team.` : "Nothing overdue."}`,
+    ok: slaOk && !flooded,
     metrics: [
       { v: String(open.length), k: "open" },
       { v: slaLabel, k: "in SLA" },
@@ -194,16 +209,114 @@ export function buildSupportTeam({ label, tickets, agents, now, timeZone = BUSIN
 const slaOf = (tm: SupportTeam) => Number.parseInt(tm.metrics.find((m) => m.k === "Within SLA")?.v ?? "", 10);
 
 /** The line above the team cards, from whatever teams are shown (live or sample). */
-export function summarizeSupport(teams: SupportTeam[]): { lead: string; text: string } {
+export function summarizeSupport(teams: SupportTeam[]): { lead: string; text: string; tone: ToneName } {
   const slas = teams.map(slaOf).filter(Number.isFinite);
   const avg = slas.length ? Math.round(slas.reduce((a, b) => a + b, 0) / slas.length) : NaN;
   const slipping = teams.reduce((n, tm) => n + tm.agents.filter((a) => a.status === "slip" && !a.unassigned).length, 0);
+  const unowned = teams.reduce((n, tm) => n + tm.agents.filter((a) => a.unassigned).reduce((m, a) => m + a.open, 0), 0);
+  const flooded = teams.some((tm) => tm.noteTag === "Flood");
   const min = slas.length ? Math.min(...slas) : 100;
-  const lead = min < 90 ? "Falling behind." : min < SLA_TARGET || slipping ? "Mostly on time." : "On time.";
-  const who = slipping === 0 ? "Nobody is behind." : `${slipping} ${slipping === 1 ? "person is" : "people are"} behind.`;
+  const lead = min < 90 ? "Falling behind." : min < SLA_TARGET || slipping || unowned ? "Mostly on time." : "On time.";
+  const people = slipping === 0 ? "" : `${slipping} ${slipping === 1 ? "person is" : "people are"} behind.`;
+  const owners = unowned ? `${unowned} open ${unowned === 1 ? "ticket has" : "tickets have"} no owner.` : "";
+  const flood = flooded ? "Automated emails are flooding Freshdesk; they’re left out here." : "";
+  const who = [people, owners, flood].filter(Boolean).join(" ") || "Nobody is behind.";
   return {
+    tone: lead === "Falling behind." ? "red" : unowned || flooded ? "amber" : "mint",
     lead,
     text: Number.isFinite(avg) ? `${avg}% of ${teams.length > 1 ? "tickets across both teams" : `${teams[0].label} tickets`} were answered within SLA. ${who}` : who,
+  };
+}
+
+// ---- Automated mail (not customers) ----
+
+/** "Re: [#12] Weekly digest – 3 Dec 2026" → "weekly digest #": numbers, dates and prefixes removed. */
+export function subjectKey(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/^((re|fw|fwd|aw)\s*:\s*)+/g, "")
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/[0-9]+/g, "#")
+    .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/g, "")
+    .replace(/[^a-z#]+/g, " ")
+    .replace(/#( #)+/g, "#")
+    .trim();
+}
+
+/** Subjects that are always machine-sent (Zapier errors, bounces, auto-replies). */
+const AUTOMATED_SUBJECTS = [
+  /possible error on your .*zap/i,
+  /held tasks are still waiting to be replayed/i,
+  /reached your task limit/i,
+  /\bzap\b.*\b(turned off|paused|stopped|error)/i,
+  /^(automatic reply|auto[- ]?reply|out of office)/i,
+  /undeliverable|delivery status notification|mail delivery (failed|subsystem)/i,
+];
+/**
+ * The same subject this many times in 30 days = a machine, not a customer.
+ * Kept high on purpose: web forms give customers identical subjects too.
+ */
+export const FLOOD_REPEAT = 100;
+
+export interface AutomatedMail {
+  /** Automated tickets among the ones read (30 days). */
+  total: number;
+  /** …of which created in the last 7 days. */
+  lastWeek: number;
+  /** Biggest senders first: an example subject and how often it came. */
+  top: { subject: string; n: number }[];
+}
+
+/** Splits customer tickets from automated mail (machine-sent or flooding). */
+export function splitAutomated(tickets: FdTicket[], now: number): { real: FdTicket[]; automated: AutomatedMail } {
+  const repeats = new Map<string, number>();
+  for (const t of tickets) repeats.set(subjectKey(t.subject), (repeats.get(subjectKey(t.subject)) ?? 0) + 1);
+  const isAuto = (t: FdTicket) => AUTOMATED_SUBJECTS.some((re) => re.test(t.subject)) || (repeats.get(subjectKey(t.subject)) ?? 0) >= FLOOD_REPEAT;
+  const real: FdTicket[] = [];
+  const auto: FdTicket[] = [];
+  for (const t of tickets) (isAuto(t) ? auto : real).push(t);
+  const groups = new Map<string, { subject: string; n: number }>();
+  for (const t of auto) {
+    const g = groups.get(subjectKey(t.subject)) ?? { subject: t.subject.trim(), n: 0 };
+    g.n++;
+    groups.set(subjectKey(t.subject), g);
+  }
+  return {
+    real,
+    automated: {
+      total: auto.length,
+      lastWeek: auto.filter((t) => ms(t.created_at) >= now - 7 * DAY).length,
+      top: [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 3),
+    },
+  };
+}
+
+/** Worth Bionda's attention: a steady stream of automated tickets. */
+export const FLOOD_PER_WEEK = 20;
+export const isFlooded = (a: AutomatedMail | undefined) => !!a && a.lastWeek >= FLOOD_PER_WEEK;
+
+const fmtN = (n: number) => n.toLocaleString("en-US");
+
+/** The "Freshdesk is flooded" card for "What needs you today". */
+export function mapFloodNeed(a: AutomatedMail, ticketsUrl: string): Need {
+  const top = a.top[0];
+  return {
+    id: "fd-flood",
+    short: "the Freshdesk flood",
+    energyLabel: "Freshdesk flood",
+    source: "Freshdesk · CDS",
+    due: `${fmtN(a.lastWeek)} this week`,
+    tone: "red",
+    title: `Freshdesk is flooded with automated emails`,
+    why: `${fmtN(a.total)} of the tickets from the last 30 days were sent by a machine, not a customer${
+      top ? ` (${fmtN(top.n)}× “${top.subject}”)` : ""
+    }. Real customer tickets are buried under them. Ask whoever runs the automation to switch it off, then close these tickets in bulk.`,
+    cta: "Open Freshdesk",
+    url: ticketsUrl,
+    overdue: true,
+    color: RED,
+    energyColor: RED,
+    decision: { what: "Stopped the automated emails flooding Freshdesk", told: "", src: "FRESHDESK" },
   };
 }
 
