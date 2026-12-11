@@ -181,6 +181,7 @@ export async function buildBrief(now: number, env: Record<string, string | undef
       const teams = [...data.support.teams.filter((tm) => tm.label !== "YamaMi support" && tm.label !== fc.team.label), fc.team];
       data.support = { teams, summary: summarizeSupport(teams), offline: data.support.offline.filter((o) => o.label !== "YamaMi support") };
       data.checks = data.checks.map((c) => (c.source === "Freshdesk · YamaMi" ? fc.check : c));
+      data.freshchatReports = fc.reports;
       setSource("Freshchat", { state: "live", t: formatBusinessTime(new Date(fc.fetchedAt)) });
     } catch (err) {
       const pending = err instanceof FreshchatPending;

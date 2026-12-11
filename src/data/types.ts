@@ -296,6 +296,8 @@ export interface BriefData {
   posts: Post[];
   /** Business pulse strip under the summary cards. */
   pulse: PulseLine[];
+  /** Freshchat report shapes (row counts + column names only), shown in /api/health. */
+  freshchatReports?: Record<string, { rows: number; columns: string[] }>;
   /** Which parts have no live data (rendered as "Not connected"). */
   offline: Partial<Record<OfflinePart, string>>;
   /** true = the design's sample data (BRIEF_DEMO=1), for demos and design checks. */

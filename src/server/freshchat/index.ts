@@ -55,9 +55,11 @@ export interface FreshchatBrief {
   team: SupportTeam;
   check: Check;
   fetchedAt: number;
+  /** Row counts and column names per report (no values) — for /api/health. */
+  reports?: Record<string, { rows: number; columns: string[] }>;
 }
 
-const SNAPSHOT_KEY = "freshchat:snapshot";
+const SNAPSHOT_KEY = "freshchat:snapshot:v2";
 const DAY = 86_400_000;
 
 const JOB_KEY = "freshchat:job";
@@ -91,7 +93,8 @@ async function compute(cfg: FreshchatConfig, fc: FreshchatClient, rows: Record<R
     targetMs: cfg.targetMs,
     now,
   });
-  return { team, check, fetchedAt: now };
+  const reports = Object.fromEntries(Object.entries(rows).map(([ev, r]) => [ev, { rows: r?.length ?? 0, columns: Object.keys(r?.[0] ?? {}) }]));
+  return { team, check, fetchedAt: now, reports };
 }
 
 /** Without a store (local dev): start the reports and wait for them. */

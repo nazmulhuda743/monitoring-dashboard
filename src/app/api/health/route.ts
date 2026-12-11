@@ -22,6 +22,7 @@ export async function GET() {
       decisionsThisWeek: d.pastDecisions.filter((x) => x.src === "CLICKUP").length,
     },
     calendar: { meetingsToday: d.schedule.length },
+    freshchat: { cards: d.support.teams.filter((tm) => tm.label === "YamaMi support").map((tm) => tm.headline), reports: d.freshchatReports ?? null },
     freshdesk: Object.fromEntries(d.support.teams.map((tm) => [tm.label, `${tm.headline} · ${tm.status}`])),
   });
 }
