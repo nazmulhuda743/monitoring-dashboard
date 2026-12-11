@@ -182,7 +182,7 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   (`class Component` at the bottom holds the original logic).
 - Keep data out of components: add/modify fields in `src/data/types.ts` +
   `src/data/brief.ts`; components consume them.
-- Git: **`main` is production** (Vercel deploys it). The user approved pushing
+- Git: **production deploys from `claude/jolly-brahmagupta-g3yfdf`** (the repo's default branch; Vercel project in the "marchitect" team), not `main`. Push finished work to both. The user approved pushing
   finished, verified work straight to `main`; small, descriptive commits.
 - **Never put AI/assistant names in anything pushed to GitHub** — no
   "Co-Authored-By"/session trailers in commit messages, no assistant name as
