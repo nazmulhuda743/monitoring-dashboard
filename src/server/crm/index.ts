@@ -9,10 +9,10 @@ import { createCrmClient, type CrmEntity, type CrmRecord } from "./api";
  * Environment variables:
  *
  * - FRESHWORKS_CRM_DOMAIN, FRESHWORKS_CRM_API_KEY (required).
- * - CRM_RENEWALS_FROM: "deals" (default; open deals, renewal = expected close)
- *   or "accounts" (needs CRM_RENEWAL_FIELD, e.g. cf_renewal_date).
- * - CRM_RENEWAL_FIELD: date field holding the renewal date (deals default: expected_close).
- * - CRM_VALUE_FIELD: contract value field (deals default: amount; accounts: annual_revenue).
+ * - CRM_RENEWALS_FROM: "accounts" (default; the account's renewal_date) or
+ *   "deals" (open deals, renewal = expected close).
+ * - CRM_RENEWAL_FIELD: date field with the renewal date (accounts: renewal_date; deals: expected_close).
+ * - CRM_VALUE_FIELD: contract value field (accounts: won_deals_amount; deals: amount).
  * - CRM_VIEW: name of the CRM view to read (default: open deals / all accounts).
  * - CRM_PIPELINE: only deals in pipelines whose name contains this (e.g. Renewals).
  * Run /api/setup/freshworks to see the field and view names.
@@ -32,14 +32,15 @@ export function crmClientsConfigFromEnv(env: Record<string, string | undefined> 
   const domain = (env.FRESHWORKS_CRM_DOMAIN ?? "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const apiKey = env.FRESHWORKS_CRM_API_KEY?.trim();
   if (!domain || !apiKey) return null;
-  const entity: CrmEntity = /^accounts?|sales_accounts$/i.test(env.CRM_RENEWALS_FROM?.trim() ?? "") ? "sales_accounts" : "deals";
+  // CDS keeps renewal dates on accounts (renewal_date) and has no deals yet.
+  const entity: CrmEntity = /^deals?$/i.test(env.CRM_RENEWALS_FROM?.trim() ?? "") ? "deals" : "sales_accounts";
   return {
     domain,
     apiKey,
     baseUrl: (env.FRESHWORKS_CRM_API_URL?.trim() || `https://${domain}/crm/sales`).replace(/\/$/, ""),
     entity,
-    renewalField: env.CRM_RENEWAL_FIELD?.trim() || (entity === "deals" ? "expected_close" : ""),
-    valueField: env.CRM_VALUE_FIELD?.trim() || (entity === "deals" ? "amount" : "annual_revenue"),
+    renewalField: env.CRM_RENEWAL_FIELD?.trim() || (entity === "deals" ? "expected_close" : "renewal_date"),
+    valueField: env.CRM_VALUE_FIELD?.trim() || (entity === "deals" ? "amount" : "won_deals_amount"),
     view: env.CRM_VIEW?.trim() || undefined,
     pipeline: env.CRM_PIPELINE?.trim().toLowerCase() || undefined,
   };

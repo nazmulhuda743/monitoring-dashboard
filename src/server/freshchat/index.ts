@@ -11,7 +11,8 @@ import { createFreshchatClient } from "./api";
  *
  * - FRESHCHAT_API_URL, FRESHCHAT_API_KEY (required): Admin → Configure → API Tokens.
  * - FRESHCHAT_CHANNELS / FRESHCHAT_GROUPS (optional): comma-separated parts of
- *   the channel / group names that belong to YamaMi (default: every chat).
+ *   the channel / group names that belong to YamaMi (default channels: "yamami";
+ *   set FRESHCHAT_CHANNELS to an empty value for every chat).
  * - FRESHCHAT_LABEL (optional): card title, default "YamaMi support".
  * - FRESHCHAT_FIRST_REPLY_MINUTES (optional): first-reply target, default 60.
  * - FRESHCHAT_REFRESH_MINUTES (optional): how often to pull new reports, default 15.
@@ -40,7 +41,8 @@ export function freshchatConfigFromEnv(env: Record<string, string | undefined> =
     baseUrl,
     apiKey,
     label: env.FRESHCHAT_LABEL?.trim() || "YamaMi support",
-    filter: { channels: list(env.FRESHCHAT_CHANNELS), groups: list(env.FRESHCHAT_GROUPS) },
+    // The account also holds CDS chats; YamaMi's channels all have "YamaMi" in their name.
+    filter: { channels: env.FRESHCHAT_CHANNELS === undefined ? ["yamami"] : list(env.FRESHCHAT_CHANNELS), groups: list(env.FRESHCHAT_GROUPS) },
     targetMs: num(env.FRESHCHAT_FIRST_REPLY_MINUTES, 60) * 60_000,
     refreshMs: num(env.FRESHCHAT_REFRESH_MINUTES, 15) * 60_000,
     pollMs: env.FRESHCHAT_POLL_MS ? num(env.FRESHCHAT_POLL_MS, 2000) : undefined,

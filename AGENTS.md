@@ -36,8 +36,9 @@ support doing, what did I decide, and is everything else fine.
   Community Management API (Development tier) request; then env vars + Upstash
   + one-time "connect". **Freshdesk (CDS) is built** — goes live once
   `FRESHDESK_DOMAIN` + `FRESHDESK_API_KEY` are set in Vercel. Calendly is live.
-  Freshchat (YamaMi support) and CRM (Key clients) are built on branch
-  `claude/freshchat-crm`, waiting for a check against the real accounts.
+  Freshchat (YamaMi support) and CRM (Key clients) are live from 2026-12-11
+  (mapped from the real /api/setup/freshworks output; first live run still
+  to be checked).
   Content and business pulse have no source yet.
 - **No sample data in production.** Since 2026-12-02 the page only shows data
   from connected sources; everything else says "Not connected" (the user's
@@ -264,14 +265,17 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   resolve; Within SLA = first reply within `FRESHCHAT_FIRST_REPLY_MINUTES`
   (60), open chats with no reply past it count as missed; "Waiting" = open,
   no reply, past target; owner = last assignee, else first replier. Scope to
-  YamaMi with `FRESHCHAT_CHANNELS` / `FRESHCHAT_GROUPS` (name contains).
+  YamaMi with `FRESHCHAT_CHANNELS` / `FRESHCHAT_GROUPS` (name contains);
+  default channels = "yamami" (the shared account's YamaMi channels are "Chat
+  with YamaMi", "YamaMi Korsow", "YamaMi Virtual Assistant"; the rest is CDS).
+  Freshchat's /metrics endpoints answer HTTP 400 on this account.
   Replaces the "YamaMi support" card + check (source "Freshchat · YamaMi");
   adds "Freshchat" to Sources.
-- **CRM → Key clients (04)** (built 2026-12-09, field names to confirm with
-  /api/setup/freshworks): default = open deals (won/lost stages dropped,
-  optional `CRM_PIPELINE`) with `expected_close` in the next 60 days, value
-  `amount`, account name/industry via `include=sales_account`. Or
-  `CRM_RENEWALS_FROM=accounts` + `CRM_RENEWAL_FIELD`. Health: Freshdesk open /
+- **CRM → Key clients (04)**: the real CRM (checked 2026-12-11) has 36
+  accounts with a standard `renewal_date` field, 0 deals, one pipeline. So
+  default = "All Accounts" view, `renewal_date` in the next 60 days, value
+  `won_deals_amount` (hidden when 0). `CRM_RENEWALS_FROM=deals` switches to
+  open deals (`expected_close`, `amount`, optional `CRM_PIPELINE`). Health: Freshdesk open /
   overdue tickets for the same company (name match, `normName`) and the
   account's `last_contacted` (risk = overdue ticket and renews ≤30 days, or ≥3
   overdue; watch = any overdue, ≥3 open, or no contact for 30+ days). Signal

@@ -75,6 +75,9 @@ beforeAll(async () => {
     };
     if (req.headers.authorization !== "Token token=crm_test") return send(401, {});
     const u = new URL(req.url ?? "/", "http://x");
+    if (u.pathname === "/crm/sales/api/sales_accounts/filters") return send(200, { filters: [{ id: 5, name: "My Accounts" }, { id: 7, name: "All Accounts" }] });
+    if (u.pathname === "/crm/sales/api/sales_accounts/view/7")
+      return send(200, { sales_accounts: [{ ...ACCOUNTS[0], renewal_date: "2026-12-24", won_deals_amount: 0 }, { ...ACCOUNTS[2], renewal_date: null }], meta: { total_pages: 1 } });
     if (u.pathname === "/crm/sales/api/deals/filters") return send(200, { filters: [{ id: 1, name: "All Deals" }, { id: 2, name: "Open Deals" }] });
     if (u.pathname === "/crm/sales/api/deals/view/2")
       return send(200, { deals: DEALS, sales_accounts: ACCOUNTS, meta: { total_pages: 1 } });
@@ -94,6 +97,7 @@ const env = (key = "crm_test") => ({
   FRESHWORKS_CRM_DOMAIN: "caribglobaldataservices.myfreshworks.com",
   FRESHWORKS_CRM_API_KEY: key,
   FRESHWORKS_CRM_API_URL: `${url}/crm/sales`,
+  CRM_RENEWALS_FROM: "deals",
   CRM_PIPELINE: "renewal",
 });
 
@@ -117,11 +121,9 @@ describe("buildBrief with the CRM", () => {
     err.mockRestore();
   });
 
-  it("accounts mode needs CRM_RENEWAL_FIELD", async () => {
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const d = await buildBrief(NOW, { ...env(), CRM_RENEWALS_FROM: "accounts" });
-    expect(err).toHaveBeenCalledWith(expect.stringContaining("CRM failed"), expect.stringContaining("CRM_RENEWAL_FIELD"));
-    expect(d.sources.find((s) => s.name === "CRM")?.state).toBe("error");
-    err.mockRestore();
+  it("by default reads renewal_date from All Accounts", async () => {
+    const { CRM_RENEWALS_FROM: _f, CRM_PIPELINE: _p, ...rest } = env();
+    const d = await buildBrief(NOW, rest);
+    expect(d.clients.map((c) => [c.name, c.sector, c.value, c.daysOut, c.h])).toEqual([["Caribbean Telecom N.V.", "Telecom", "–", 22, "ok"]]);
   });
 });

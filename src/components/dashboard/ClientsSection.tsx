@@ -47,7 +47,7 @@ function RenewalRunway({ clients, axis = runwayAxis }: { clients: Client[]; axis
               >
                 <span className="text-[13px] font-semibold text-fg">{c.name}</span>
                 <span className="font-mono text-[11px]" style={{ color: c.h === "risk" ? "#F26B5E" : "#8A939D" }}>
-                  {c.value} · {c.date}
+                  {c.valueK > 0 ? `${c.value} · ${c.date}` : c.date}
                 </span>
               </div>
             </div>
@@ -71,7 +71,7 @@ export function ClientsSection({ clients, axis, offline }: { clients: Client[]; 
   const n = (h: ClientHealth) => clients.filter((c) => c.h === h).length;
   const total = clients.reduce((k, c) => k + c.valueK, 0);
   const pills = [
-    { t: `$${total}k renewing`, tone: T.grey },
+    total > 0 && { t: `$${total}k renewing`, tone: T.grey },
     n("risk") && { t: `● ${n("risk")} at risk`, tone: T.red },
     n("watch") && { t: `● ${n("watch")} watch`, tone: T.amber },
     n("ok") && { t: `● ${n("ok")} healthy`, tone: T.mint },
@@ -94,7 +94,7 @@ export function ClientsSection({ clients, axis, offline }: { clients: Client[]; 
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="text-[15px] leading-[1.3] font-semibold">{c.name}</span>
                   <span className="text-[12.5px] text-dim sm:whitespace-nowrap">
-                    {c.sector} · <span className="font-mono text-fg-3">{c.value}</span>/yr · renews {c.date}
+                    {c.sector} · {c.valueK > 0 && <><span className="font-mono text-fg-3">{c.value}</span>/yr · </>}renews {c.date}
                   </span>
                 </div>
                 <div className="flex flex-none items-center gap-2.5">
