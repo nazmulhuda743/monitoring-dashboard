@@ -28,6 +28,13 @@ export interface LinkedInConfig {
 }
 
 export const DEFAULT_LINKEDIN_VERSION = "202611";
+/**
+ * Caribglobal Data Services B.V. (linkedin.com/company/1711421). Used when
+ * LINKEDIN_ORGANIZATION_ID isn't set: the connecting admin also manages
+ * other pages, and the first one LinkedIn lists is not CDS. Set
+ * LINKEDIN_ORGANIZATION_ID to an empty value to take the admin's first page.
+ */
+export const CDS_ORGANIZATION_ID = "1711421";
 
 export function linkedInConfigFromEnv(env: Record<string, string | undefined> = process.env): LinkedInConfig | null {
   const clientId = env.LINKEDIN_CLIENT_ID?.trim();
@@ -36,7 +43,8 @@ export function linkedInConfigFromEnv(env: Record<string, string | undefined> = 
   return {
     clientId,
     clientSecret,
-    organizationId: env.LINKEDIN_ORGANIZATION_ID?.trim().replace(/^urn:li:organization:/, "") || undefined,
+    organizationId:
+      env.LINKEDIN_ORGANIZATION_ID === undefined ? CDS_ORGANIZATION_ID : env.LINKEDIN_ORGANIZATION_ID.trim().replace(/^urn:li:organization:/, "") || undefined,
     apiVersion: env.LINKEDIN_API_VERSION?.trim() || DEFAULT_LINKEDIN_VERSION,
     scopes: env.LINKEDIN_SCOPES?.trim() || "r_organization_social rw_organization_admin",
     redirectUri: env.LINKEDIN_REDIRECT_URI?.trim() || undefined,

@@ -24,6 +24,7 @@ beforeEach(() => {
   env = {
     LINKEDIN_CLIENT_ID: "cid",
     LINKEDIN_CLIENT_SECRET: "csecret",
+    LINKEDIN_ORGANIZATION_ID: "", // take the admin's first page
     LINKEDIN_API_URL: `${fake.url}/rest`,
     LINKEDIN_OAUTH_URL: `${fake.url}/oauth/v2`,
     STORE_FILE: join(mkdtempSync(join(tmpdir(), "li-")), "store.json"),
@@ -61,6 +62,16 @@ describe("connecting", () => {
     await connect(); // page 111
     await store.set(LI_TOKEN_KEY, { ...(await store.get<StoredToken>(LI_TOKEN_KEY))!, organizationId: "555" });
     await expect(connect()).rejects.toThrow("not an admin of page 555");
+  });
+
+  it("defaults to the CDS page, and asks to connect again when another page is stored", async () => {
+    const { LINKEDIN_ORGANIZATION_ID: _unset, ...rest } = env;
+    expect(linkedInConfigFromEnv(rest)?.organizationId).toBe("1711421");
+    await connect(); // page 111 (admin's first page)
+    env.LINKEDIN_ORGANIZATION_ID = "222";
+    expect(await loadLinkedIn(cfg(), store, LI_NOW)).toMatchObject({ state: "setup", action: { label: "connect" } });
+    expect(await connect()).toMatchObject({ organizationId: "222" });
+    expect((await loadLinkedIn(cfg(), store, LI_NOW)).state).toBe("live");
   });
 
   it("rejects a bad code", async () => {

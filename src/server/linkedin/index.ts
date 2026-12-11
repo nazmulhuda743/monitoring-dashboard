@@ -11,6 +11,7 @@ export { linkedInConfigFromEnv } from "./config";
 
 const DAY = 86400000;
 const CONNECT: SourceInfo["action"] = { label: "connect", href: "/api/linkedin/connect", hint: "LinkedIn: click to connect the company page (one time)" };
+const SWITCH: SourceInfo["action"] = { label: "connect", href: "/api/linkedin/connect", hint: "LinkedIn: connected to a different page — click to connect the company page" };
 const RECONNECT: SourceInfo["action"] = { label: "reconnect", href: "/api/linkedin/connect", hint: "LinkedIn: the login expired or is about to — click to reconnect (one click)" };
 
 export type LinkedInResult =
@@ -75,6 +76,9 @@ export async function loadLinkedIn(cfg: LinkedInConfig, store: Store | null, now
   }
   let token = await store.get<StoredToken>(LI_TOKEN_KEY);
   if (!token) return { state: "setup", action: CONNECT };
+  // Connected to another page than the configured one (e.g. the admin's first
+  // page was picked): ask to connect again, which then takes the right page.
+  if (cfg.organizationId && token.organizationId !== cfg.organizationId) return { state: "setup", action: SWITCH };
 
   const snap = await store.get<Snapshot>(LI_SNAPSHOT_KEY);
   const stale = snap && snap.organizationId === token.organizationId ? snap.summary : undefined;

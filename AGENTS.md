@@ -294,7 +294,9 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   2026-11-27 (legal name Caribglobal Data Services B.V., Caracasbaaiweg 199-A,
   Willemstad, Curaçao). Flow: sidebar "connect" → /api/linkedin/connect →
   LinkedIn → /api/linkedin/callback → token in store (TOFU: later reconnects
-  must be admin of the same page, or LINKEDIN_ORGANIZATION_ID). Data → section
+  must be admin of the same page, or LINKEDIN_ORGANIZATION_ID). Default page
+  = CDS (1711421, `CDS_ORGANIZATION_ID`): the admin also runs Velto, which
+  LinkedIn listed first. A stored token for another page → "connect" again. Data → section
   06 (sample from design v2 until connected): followers (networkSizes), weekly
   follower gains ×12 (follower statistics, WEEK), daily page stats ×60 days
   (share statistics, DAY) for "last 30 vs the 30 before", page posts (≤100,
