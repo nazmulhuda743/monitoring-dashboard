@@ -106,9 +106,9 @@ describe("loading page data", () => {
     ]);
     expect(li.posts[0]).toMatchObject({ impressions: 2400, reactions: 80, comments: 12, reposts: 8, url: "https://www.linkedin.com/feed/update/urn:li:share:7001/" });
     expect(li.works).toEqual([
-      { t: "One post carried the month.", d: "“ISO 27001: why we are doing it #security” got 6.7% engagement, 2.7× your other posts." },
-      { t: "Carousel posts work best.", d: "Carousel averaged 6.7% engagement; text posts got 0.0%." },
-      { t: "Sunday beats Wednesday.", d: "Posts on Sunday averaged 6.7% engagement; Wednesday posts 0.0%." },
+      { t: "One post carried the month.", d: "“ISO 27001: why we are doing it #security” got 6.7% engagement, 2.7× your other posts.", v: "2.7×", pct: 73 },
+      { t: "Carousel posts work best.", d: "Carousel averaged 6.7% engagement; text posts got 0.0%.", v: "6.7%", pct: 100 },
+      { t: "Sunday beats Wednesday.", d: "Posts on Sunday averaged 6.7% engagement; Wednesday posts 0.0%.", v: "Sun", pct: 100 },
     ]);
     expect(li).toMatchObject({ bestLabel: "Best this month", avgRate: 5, syncedAt: "09:37" });
     expect(li.next).toBeUndefined(); // needs a content plan; not from LinkedIn

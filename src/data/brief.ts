@@ -331,9 +331,9 @@ export const linkedinSample: BriefData["linkedin"] = {
   weeks: [48, 52, 61, 44, 58, 70, 66, 82, 74, 91, 118, 104].map((v, i) => ({ v, l: ["Sep 7", "", "", "Sep 28", "", "", "Oct 19", "", "", "Nov 9", "", "Nov 23"][i] })),
   pace: { last: 387, before: 276 },
   works: [
-    { t: "Real client results win.", d: "The Isla Seguros case study got 2× the engagement of the summit and product announcements." },
-    { t: "Show, don’t tell.", d: "Carousels and video averaged 6.5% engagement. The text-only update got 1.3%." },
-    { t: "Mid-week beats Friday.", d: "The top 3 went out Tue–Wed mornings. Friday posts averaged 2.4%." },
+    { t: "Real client results win.", d: "The Isla Seguros case study got 2× the engagement of the summit and product announcements.", v: "2×", pct: 67 },
+    { t: "Show, don’t tell.", d: "Carousels and video averaged 6.5% engagement. The text-only update got 1.3%.", v: "6.5%", pct: 83 },
+    { t: "Mid-week beats Friday.", d: "The top 3 went out Tue–Wed mornings. Friday posts averaged 2.4%.", v: "Wed", pct: 72 },
   ],
   next: "2 of 3 CDS posts fit the pattern. The Friday hiring post may get half the reach; Tue 8 Dec would suit it better.",
   bestLabel: "Best this quarter",

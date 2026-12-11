@@ -254,7 +254,12 @@ export interface LinkedInSummary {
   weeks: { v: number; l: string }[];
   /** Last 4 weeks vs the 4 before. */
   pace: { last: number; before: number };
-  works: { t: string; d: string }[];
+  /**
+   * Insights. `v` = the headline number shown in the ring (e.g. "3.2×", "Wed"),
+   * `pct` = how much of the ring is filled (0–100): the winner's share of
+   * winner + runner-up, so a bigger lead = a fuller ring.
+   */
+  works: { t: string; d: string; v?: string; pct?: number }[];
   /** Optional tip about upcoming posts (needs a content plan). */
   next?: string;
   /** "Best this quarter" / "Best this month" */

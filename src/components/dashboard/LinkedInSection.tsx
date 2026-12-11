@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { LinkedInRow } from "@/data/types";
 import { T } from "@/lib/tones";
 import { Eyebrow, NotConnected, Pill, Section, SectionHeader } from "@/components/ui/primitives";
@@ -115,12 +115,7 @@ export function LinkedInSection() {
         <div className="glass flex min-w-0 flex-[1_1_346px] flex-col gap-3.5 px-[22px] py-5">
           <Eyebrow>What&apos;s working</Eyebrow>
           {li.works.length === 0 && <span className="text-[13px] leading-[1.55] text-muted">Not enough posts yet to spot patterns.</span>}
-          {li.works.map((w) => (
-            <div key={w.t} className="row-divider flex flex-col gap-1 pt-3">
-              <span className="text-[14px] leading-[1.35] font-semibold text-fg">{w.t}</span>
-              <span className="text-[13px] leading-[1.55] text-pretty text-muted">{w.d}</span>
-            </div>
-          ))}
+          <WorksList works={li.works} />
           {li.next && (
             <div className="mt-auto flex items-baseline gap-2.5 rounded-[14px] px-3.5 py-3" style={{ background: "rgba(76,141,246,.05)", border: "1px solid rgba(76,141,246,.2)" }}>
               <Pill tone={T.blue}>Next week</Pill>
@@ -199,5 +194,104 @@ export function LinkedInSection() {
         })}
       </div>
     </Section>
+  );
+}
+
+/* ---------- "What's working": animated rings ---------- */
+
+const RING_R = 26;
+const RING_C = 163.36; // 2πr, rounded (same string on server and browser)
+const RING_TONES = [
+  { a: "#1FE0A0", b: "#6FA4FA", glow: "rgba(31,224,160,.35)" },
+  { a: "#6FA4FA", b: "#C4A1FF", glow: "rgba(111,164,250,.35)" },
+  { a: "#C4A1FF", b: "#F48FC4", glow: "rgba(196,161,255,.35)" },
+];
+
+type Work = { t: string; d: string; v?: string; pct?: number };
+
+/** Replays the ring animation each time the card scrolls into view. */
+function WorksList({ works }: { works: Work[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [run, setRun] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setRun((n) => n + 1)), { threshold: 0.35 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="flex flex-col">
+      {works.map((w, i) => (
+        <WorkRow key={`${w.t}-${run}`} w={w} i={i} animate={run > 0} />
+      ))}
+    </div>
+  );
+}
+
+function WorkRow({ w, i, animate }: { w: Work; i: number; animate: boolean }) {
+  const id = useId().replace(/:/g, "");
+  const tone = RING_TONES[i % RING_TONES.length];
+  const pct = Math.max(0, Math.min(100, w.pct ?? 0));
+  const offset = (RING_C * (1 - pct / 100)).toFixed(2);
+  const deg = Math.round(pct * 3.6);
+  const delay = `${i * 180}ms`;
+  const hasRing = w.pct != null;
+  return (
+    <div
+      className="row-divider flex items-center gap-4 pt-3 pb-1"
+      style={animate ? { animation: `bdRiseIn .6s cubic-bezier(.2,.8,.2,1) ${delay} both` } : undefined}
+    >
+      {hasRing && (
+        <div className="relative size-16 flex-none">
+          {/* soft breathing glow */}
+          <div
+            className="absolute inset-1.5 rounded-full blur-md"
+            style={{ background: tone.glow, animation: `bdRingGlow 3.2s ease-in-out ${delay} infinite` }}
+          />
+          <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90" aria-hidden>
+            <defs>
+              <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor={tone.a} />
+                <stop offset="100%" stopColor={tone.b} />
+              </linearGradient>
+            </defs>
+            <circle cx="32" cy="32" r={RING_R} fill="none" stroke="rgba(255,255,255,.07)" strokeWidth="5" />
+            <circle
+              cx="32"
+              cy="32"
+              r={RING_R}
+              fill="none"
+              stroke={`url(#g${id})`}
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={RING_C}
+              strokeDashoffset={offset}
+              style={
+                {
+                  "--ring-c": RING_C,
+                  filter: `drop-shadow(0 0 6px ${tone.glow})`,
+                  animation: animate ? `bdRingDraw 1.4s cubic-bezier(.2,.8,.2,1) ${delay} both` : undefined,
+                } as React.CSSProperties
+              }
+            />
+          </svg>
+          {/* bright dot riding the end of the arc */}
+          <div
+            className="absolute inset-0"
+            style={{ transform: `rotate(${deg}deg)`, animation: animate ? `bdRingDot 1.4s cubic-bezier(.2,.8,.2,1) ${delay} both` : undefined }}
+          >
+            <span className="absolute top-[3.5px] left-1/2 size-[7px] -translate-x-1/2 rounded-full bg-fg" style={{ boxShadow: `0 0 10px ${tone.a}` }} />
+          </div>
+          <span className="absolute inset-0 flex items-center justify-center font-mono text-[13px] font-semibold" style={{ color: tone.a }}>
+            {w.v}
+          </span>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-[14px] leading-[1.35] font-semibold text-fg">{w.t}</span>
+        <span className="text-[13px] leading-[1.55] text-pretty text-muted">{w.d}</span>
+      </div>
+    </div>
   );
 }

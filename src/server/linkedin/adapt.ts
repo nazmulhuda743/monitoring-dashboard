@@ -85,13 +85,21 @@ function totals(days: LIDay[]): LIShareStats {
 }
 
 /** Three data-driven observations (fewer if there isn't enough to compare). */
-export function insights(rows: LinkedInRow[]): { t: string; d: string }[] {
-  const out: { t: string; d: string }[] = [];
+/** Winner's share of winner + other, as a ring fill (0–100). */
+const share = (a: number, b: number) => (a + b > 0 ? Math.round((a / (a + b)) * 100) : 0);
+
+export function insights(rows: LinkedInRow[]): { t: string; d: string; v?: string; pct?: number }[] {
+  const out: { t: string; d: string; v?: string; pct?: number }[] = [];
   if (rows.length >= 2) {
     const [best, ...rest] = [...rows].sort((a, b) => b.rate - a.rate);
     const others = avg(rest.map((r) => r.rate));
     if (others > 0 && best.rate > others) {
-      out.push({ t: "One post carried the month.", d: `“${clip(best.title, 60)}” got ${best.rate.toFixed(1)}% engagement, ${(best.rate / others).toFixed(1)}× your other posts.` });
+      out.push({
+        t: "One post carried the month.",
+        d: `“${clip(best.title, 60)}” got ${best.rate.toFixed(1)}% engagement, ${(best.rate / others).toFixed(1)}× your other posts.`,
+        v: `${(best.rate / others).toFixed(1)}×`,
+        pct: share(best.rate, others),
+      });
     }
   }
   const byFormat = new Map<string, number[]>();
@@ -100,7 +108,12 @@ export function insights(rows: LinkedInRow[]): { t: string; d: string }[] {
     const ranked = [...byFormat.entries()].map(([f, rs]) => ({ f, a: avg(rs), k: rs.length })).sort((a, b) => b.a - a.a);
     const top = ranked[0];
     const low = ranked[ranked.length - 1];
-    out.push({ t: `${top.f} posts work best.`, d: `${top.f} averaged ${top.a.toFixed(1)}% engagement; ${low.f.toLowerCase()} posts got ${low.a.toFixed(1)}%.` });
+    out.push({
+      t: `${top.f} posts work best.`,
+      d: `${top.f} averaged ${top.a.toFixed(1)}% engagement; ${low.f.toLowerCase()} posts got ${low.a.toFixed(1)}%.`,
+      v: `${top.a.toFixed(1)}%`,
+      pct: share(top.a, low.a),
+    });
   }
   const byDay = new Map<string, number[]>();
   rows.forEach((r) => byDay.set(weekdayOf(r.publishedAt), [...(byDay.get(weekdayOf(r.publishedAt)) ?? []), r.rate]));
@@ -108,7 +121,12 @@ export function insights(rows: LinkedInRow[]): { t: string; d: string }[] {
     const ranked = [...byDay.entries()].map(([d, rs]) => ({ d, a: avg(rs) })).sort((a, b) => b.a - a.a);
     const top = ranked[0];
     const low = ranked[ranked.length - 1];
-    out.push({ t: `${top.d} beats ${low.d}.`, d: `Posts on ${top.d} averaged ${top.a.toFixed(1)}% engagement; ${low.d} posts ${low.a.toFixed(1)}%.` });
+    out.push({
+      t: `${top.d} beats ${low.d}.`,
+      d: `Posts on ${top.d} averaged ${top.a.toFixed(1)}% engagement; ${low.d} posts ${low.a.toFixed(1)}%.`,
+      v: top.d.slice(0, 3),
+      pct: share(top.a, low.a),
+    });
   }
   return out.slice(0, 3);
 }
