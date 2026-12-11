@@ -93,7 +93,7 @@ interface Conv {
   assignedAt: number;
 }
 
-export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check: Check; open: number; waiting: number } {
+export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check: Check; open: number; waiting: number; stale: number } {
   const { label, checkSource, filter, targetMs, now, timeZone = BUSINESS_TZ } = input;
   const names = new Map(input.agentNames);
   const convs = new Map<string, Conv>();
@@ -150,9 +150,13 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
 
   const all = [...convs.values()].map((c) => ({ ...c, firstAt: Number.isFinite(c.firstAt) ? c.firstAt : c.lastOpenAt }));
   const isOpen = (c: Conv) => !(c.lastResolvedAt >= c.lastOpenAt);
-  const open = all.filter(isOpen);
-  const waiting = open.filter((c) => c.frtMs == null && now - c.lastOpenAt > targetMs);
   const weekAgo = now - 7 * DAY;
+  // Chats (re)opened 7+ days ago and never closed are "stale": shown apart so
+  // the daily numbers reflect this week's chats, not an old backlog.
+  const openAll = all.filter(isOpen);
+  const stale = openAll.filter((c) => c.lastOpenAt < weekAgo);
+  const open = openAll.filter((c) => c.lastOpenAt >= weekAgo);
+  const waiting = open.filter((c) => c.frtMs == null && now - c.lastOpenAt > targetMs);
   const started = all.filter((c) => c.firstAt >= weekAgo);
   const resolvedWeek = all.filter((c) => c.lastResolvedAt >= weekAgo);
 
@@ -236,6 +240,9 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
     : started.length
       ? `${started.length} new ${started.length === 1 ? "chat" : "chats"} this week. Nobody is waiting for a first reply.`
       : "No new chats this week.";
+  const staleNote = stale.length
+    ? ` ${stale.length} older ${stale.length === 1 ? "chat (opened 7+ days ago) is" : "chats (opened 7+ days ago) are"} still open in Freshchat. Close ${stale.length === 1 ? "it" : "them"} there to clear the backlog.`
+    : "";
 
   const team: SupportTeam = {
     label,
@@ -252,14 +259,14 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
     trendDays,
     agents,
     noteTag: "Live",
-    note,
-    noteTone: "blue",
+    note: note + staleNote,
+    noteTone: stale.length ? "amber" : "blue",
   };
 
   const check: Check = {
     source: checkSource,
     title: label,
-    verdict: `${slaLabel} of chats answered within ${targetLabel}. ${waiting.length ? `${waiting.length} waiting for a reply.` : "Nobody waiting."}`,
+    verdict: `${slaLabel} of chats answered within ${targetLabel}. ${waiting.length ? `${waiting.length} waiting for a reply.` : "Nobody waiting."}${stale.length ? ` ${stale.length} older still open.` : ""}`,
     ok: slaOk && waiting.length === 0,
     metrics: [
       { v: String(open.length), k: "open" },
@@ -267,5 +274,5 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
       { v: fmtHM(mean(firstReplies)), k: "1st reply" },
     ],
   };
-  return { team, check, open: open.length, waiting: waiting.length };
+  return { team, check, open: open.length, waiting: waiting.length, stale: stale.length };
 }

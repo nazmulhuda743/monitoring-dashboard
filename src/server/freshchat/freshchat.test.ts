@@ -50,14 +50,17 @@ describe("buildChatTeam", () => {
   });
 
   it("counts open, waiting, SLA and reply/solve times for YamaMi chats only", () => {
-    expect(team.headline).toBe("4 open · 1 waiting");
+    expect(team.headline).toBe("3 open · 1 waiting");
     expect(team.metrics).toEqual([
       { k: "Within SLA", v: "33%", tone: "amber" }, // c1 met · c2 late · c4 no reply past 1h
       { k: "Avg 1st reply", v: "1h45" }, // (0h30 + 3h00) / 2
       { k: "Avg to solve", v: "5h00" },
       { k: "Waiting", v: "1", tone: "amber" },
     ]);
-    expect(team.note).toBe("1 chat has no reply after 1h00. Longest wait: 5h00.");
+    expect(team.note).toBe(
+      "1 chat has no reply after 1h00. Longest wait: 5h00. 1 older chat (opened 7+ days ago) is still open in Freshchat. Close it there to clear the backlog.",
+    );
+    expect(team.noteTone).toBe("amber");
   });
 
   it("buckets the daily bars by Curaçao day", () => {
@@ -68,7 +71,7 @@ describe("buildChatTeam", () => {
   it("one row per person who handles chats, plus unassigned", () => {
     expect(team.agents.map((a) => [a.name, a.open, a.solved, a.firstReply, a.sla, a.status, a.sub])).toEqual([
       ["Mateo Ortiz", 2, 0, "3h00", 0, "slip", "1 waiting for a reply"],
-      ["Laura Pimentel", 1, 1, "0h30", 100, "ok", "Chat support"],
+      ["Laura Pimentel", 0, 1, "0h30", 100, "ok", "Chat support"],
       ["Unassigned", 1, 0, "–", 100, "ok", "1 waiting for an owner"],
     ]);
     expect(team.status).toBe("1 person slipping");
@@ -78,9 +81,9 @@ describe("buildChatTeam", () => {
     expect(check).toEqual({
       source: "Freshchat · YamaMi",
       title: "YamaMi support",
-      verdict: "33% of chats answered within 1h00. 1 waiting for a reply.",
+      verdict: "33% of chats answered within 1h00. 1 waiting for a reply. 1 older still open.",
       ok: false,
-      metrics: [{ v: "4", k: "open" }, { v: "33%", k: "in SLA" }, { v: "1h45", k: "1st reply" }],
+      metrics: [{ v: "3", k: "open" }, { v: "33%", k: "in SLA" }, { v: "1h45", k: "1st reply" }],
     });
   });
 });
@@ -192,16 +195,16 @@ describe("buildBrief with Freshchat", () => {
     expect(posted[posted.length - 4]).toEqual({ start: "2026-11-02T14:00:00.000Z", end: "2026-12-02T14:00:00.000Z", event: "Conversation-Created", format: "csv" });
 
     const d = await buildBrief(NOW + 60_000, e); // next refresh: reports are ready
-    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([["YamaMi support", "4 open · 1 waiting"]]);
+    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([["YamaMi support", "3 open · 1 waiting"]]);
     expect(d.support.offline.map((o) => o.label)).toEqual(["CDS support"]);
-    expect(d.checks.find((c) => c.source === "Freshchat · YamaMi")?.metrics[0]).toEqual({ v: "4", k: "open" });
+    expect(d.checks.find((c) => c.source === "Freshchat · YamaMi")?.metrics[0]).toEqual({ v: "3", k: "open" });
     expect(d.sources.find((s) => s.name === "Freshchat")).toEqual({ name: "Freshchat", t: "10:00", state: "live" });
 
     // Within 15 minutes the snapshot is reused: no new reports.
     const before = posted.length;
     const again = await buildBrief(NOW + 5 * 60_000, e);
     expect(posted.length).toBe(before);
-    expect(again.support.teams[0].headline).toBe("4 open · 1 waiting");
+    expect(again.support.teams[0].headline).toBe("3 open · 1 waiting");
   });
 
   it("on a wrong key shows “couldn’t reach Freshchat”", async () => {
