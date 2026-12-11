@@ -194,6 +194,7 @@ describe("on the dashboard", () => {
   it("labels the page by its initials and reads post formats", () => {
     expect(pageLabel("Caribglobal Data Services")).toBe("CDS");
     expect(pageLabel("YamaMi")).toBe("YamaMi");
+    expect(pageLabel("Caribglobal Data Services B.V.")).toBe("CDS");
     expect(postFormat({ id: "x" })).toBe("Text");
     expect(postFormat({ id: "x", content: { media: { id: "urn:li:document:1" } } })).toBe("Document");
     expect(postFormat({ id: "x", reshareContext: {} })).toBe("Repost");

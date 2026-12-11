@@ -26,7 +26,10 @@ export const postUrl = (id: string) => `https://www.linkedin.com/feed/update/${i
 
 /** "Caribglobal Data Services" → "CDS"; one- or two-word names stay as they are. */
 export function pageLabel(name: string) {
-  const words = name.split(/\s+/).filter((w) => /^[A-Za-zÀ-ÿ]/.test(w));
+  // Legal suffixes don't belong in the initials ("Caribglobal Data Services B.V." → CDS).
+  const words = name
+    .split(/\s+/)
+    .filter((w) => /^[A-Za-zÀ-ÿ]/.test(w) && !/^(b\.?v\.?|n\.?v\.?|inc\.?|ltd\.?|llc|s\.?a\.?|gmbh|corp\.?|co\.?)$/i.test(w));
   return words.length >= 3 ? words.map((w) => w[0].toUpperCase()).join("") : name;
 }
 

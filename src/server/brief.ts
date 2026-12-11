@@ -190,7 +190,7 @@ export async function buildBrief(now: number, env: Record<string, string | undef
         data.support.offline = data.support.offline.map((o) => (o.label === "YamaMi support" ? { ...o, text: msg } : o));
         setCheck("Freshdesk · YamaMi", { offline: msg });
       }
-      setSource("Freshchat", { state: "error" });
+      setSource("Freshchat", pending ? { state: "setup", t: "preparing" } : { state: "error" });
     }
   }
 
