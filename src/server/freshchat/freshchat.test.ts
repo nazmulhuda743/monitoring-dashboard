@@ -182,22 +182,26 @@ const env = (key = KEY) => ({
 });
 
 describe("buildBrief with Freshchat", () => {
-  it("shows the live YamaMi card and check; CDS stays not connected", async () => {
-    const d = await buildBrief(NOW, env());
+  it("first starts the reports without waiting, then shows the live YamaMi card", async () => {
+    const e = env();
+    const first = await buildBrief(NOW, e);
+    expect(first.support.offline.find((o) => o.label === "YamaMi support")?.text).toBe(
+      "Freshchat is preparing the YamaMi chat numbers. They will show here in a few minutes.",
+    );
+    expect(posted.slice(-4).map((p) => p.event)).toEqual(["Conversation-Created", "First-Response-Time", "Conversation-Resolved", "Conversation-Agent-Assigned"]);
+    expect(posted[posted.length - 4]).toEqual({ start: "2026-11-02T14:00:00.000Z", end: "2026-12-02T14:00:00.000Z", event: "Conversation-Created", format: "csv" });
+
+    const d = await buildBrief(NOW + 60_000, e); // next refresh: reports are ready
     expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([["YamaMi support", "4 open · 1 waiting"]]);
     expect(d.support.offline.map((o) => o.label)).toEqual(["CDS support"]);
     expect(d.checks.find((c) => c.source === "Freshchat · YamaMi")?.metrics[0]).toEqual({ v: "4", k: "open" });
     expect(d.sources.find((s) => s.name === "Freshchat")).toEqual({ name: "Freshchat", t: "10:00", state: "live" });
-    expect(posted[0]).toEqual({ start: "2026-11-02T14:00:00.000Z", end: "2026-12-02T14:00:00.000Z", event: "Conversation-Created", format: "csv" });
-  });
 
-  it("reuses the saved snapshot instead of new reports for 15 minutes", async () => {
-    const e = env();
-    await buildBrief(NOW, e);
+    // Within 15 minutes the snapshot is reused: no new reports.
     const before = posted.length;
-    const d = await buildBrief(NOW + 5 * 60_000, e);
+    const again = await buildBrief(NOW + 5 * 60_000, e);
     expect(posted.length).toBe(before);
-    expect(d.support.teams[0].headline).toBe("4 open · 1 waiting");
+    expect(again.support.teams[0].headline).toBe("4 open · 1 waiting");
   });
 
   it("on a wrong key shows “couldn’t reach Freshchat”", async () => {

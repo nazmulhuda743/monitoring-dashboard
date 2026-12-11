@@ -124,24 +124,33 @@ export function createFreshchatClient({ baseUrl, apiKey, pollMs = 2000, timeoutM
   }
 
   return {
-    /** Rows of one raw report (CSV) for [start, end]. Waits until it is ready. */
-    async report(event: ReportEvent, start: Date, end: Date): Promise<Record<string, string>[]> {
+    /** Start a raw report (CSV) for [start, end]; returns its id. */
+    async startReport(event: ReportEvent, start: Date, end: Date): Promise<string> {
       const created = (await call("/reports/raw", {
         method: "POST",
         body: JSON.stringify({ start: start.toISOString(), end: end.toISOString(), event, format: "csv" }),
       })) as { id?: string };
       if (!created.id) throw new FreshchatError(`Freshchat report ${event}: no id returned`);
+      return created.id;
+    },
+    /** The report's rows once it is ready, else null (still being prepared). */
+    async reportRows(id: string): Promise<Record<string, string>[] | null> {
+      const r = (await call(`/reports/raw/${encodeURIComponent(id)}`)) as Record<string, unknown>;
+      const status = String(r.status ?? "").toUpperCase();
+      const urls = findUrls(r);
+      if (status === "FAILED" || status === "ERROR") throw new FreshchatError(`Freshchat report ${id} failed`);
+      if (!urls.length || !(status === "" || status === "COMPLETED" || status === "COMPLETE" || status === "SUCCESS")) return null;
+      const all: Record<string, string>[] = [];
+      for (const u of urls) all.push(...(await download(u)));
+      return all;
+    },
+    /** Start a report and wait for it (up to timeoutMs). */
+    async report(event: ReportEvent, start: Date, end: Date): Promise<Record<string, string>[]> {
+      const id = await this.startReport(event, start, end);
       const until = Date.now() + timeoutMs;
       for (;;) {
-        const r = (await call(`/reports/raw/${encodeURIComponent(created.id)}`)) as Record<string, unknown>;
-        const status = String(r.status ?? "").toUpperCase();
-        const urls = findUrls(r);
-        if (status === "FAILED" || status === "ERROR") throw new FreshchatError(`Freshchat report ${event} failed`);
-        if (urls.length && (status === "" || status === "COMPLETED" || status === "COMPLETE" || status === "SUCCESS")) {
-          const all: Record<string, string>[] = [];
-          for (const u of urls) all.push(...(await download(u)));
-          return all;
-        }
+        const rows = await this.reportRows(id);
+        if (rows) return rows;
         if (Date.now() > until) throw new FreshchatError(`Freshchat report ${event} not ready after ${Math.round(timeoutMs / 1000)}s`);
         await sleep(pollMs);
       }

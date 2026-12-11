@@ -3,7 +3,9 @@ import "server-only";
 import type { Check, SupportTeam } from "@/data/types";
 import type { Store } from "../store";
 import { buildChatTeam, type ChatFilter } from "./adapt";
-import { createFreshchatClient } from "./api";
+import { createFreshchatClient, type ReportEvent } from "./api";
+
+type FreshchatClient = ReturnType<typeof createFreshchatClient>;
 
 /**
  * Conversations (Freshchat) → the "YamaMi support" card in section 07 and the
@@ -58,27 +60,32 @@ export interface FreshchatBrief {
 const SNAPSHOT_KEY = "freshchat:snapshot";
 const DAY = 86_400_000;
 
-async function fetchBrief(cfg: FreshchatConfig, now: number): Promise<FreshchatBrief> {
-  const fc = createFreshchatClient({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, pollMs: cfg.pollMs });
-  const start = new Date(now - 30 * DAY);
-  const end = new Date(now);
-  // One report at a time: the reports API is rate-limited per minute.
-  const created = await fc.report("Conversation-Created", start, end);
-  const firstResponses = await fc.report("First-Response-Time", start, end);
-  const resolved = await fc.report("Conversation-Resolved", start, end);
-  const assigned = await fc.report("Conversation-Agent-Assigned", start, end).catch((e) => {
-    console.warn("[freshchat] assignments unavailable:", e instanceof Error ? e.message : e);
-    return []; // optional: owners then come from who replied first
-  });
+const JOB_KEY = "freshchat:job";
+/** A report job older than this is dropped and started again. */
+const JOB_MAX_AGE = 15 * 60_000;
+const REQUIRED = ["Conversation-Created", "First-Response-Time", "Conversation-Resolved"] as const;
+const EVENTS: ReportEvent[] = [...REQUIRED, "Conversation-Agent-Assigned"];
+
+/** The reports are still being prepared by Freshchat (first run, no snapshot yet). */
+export class FreshchatPending extends Error {}
+
+type Rows = Record<string, string>[];
+interface Job {
+  key: string;
+  startedAt: number;
+  ids: Partial<Record<ReportEvent, string>>;
+}
+
+async function compute(cfg: FreshchatConfig, fc: FreshchatClient, rows: Record<ReportEvent, Rows>, now: number): Promise<FreshchatBrief> {
   const agents = await fc.agents().catch(() => []);
   const agentNames = new Map(agents.map((a) => [a.id, [a.first_name, a.last_name].filter(Boolean).join(" ") || a.email || a.id]));
   const { team, check } = buildChatTeam({
     label: cfg.label,
     checkSource: "Freshchat · YamaMi",
-    created,
-    firstResponses,
-    resolved,
-    assigned,
+    created: rows["Conversation-Created"],
+    firstResponses: rows["First-Response-Time"],
+    resolved: rows["Conversation-Resolved"],
+    assigned: rows["Conversation-Agent-Assigned"],
     agentNames,
     filter: cfg.filter,
     targetMs: cfg.targetMs,
@@ -87,22 +94,75 @@ async function fetchBrief(cfg: FreshchatConfig, now: number): Promise<FreshchatB
   return { team, check, fetchedAt: now };
 }
 
+/** Without a store (local dev): start the reports and wait for them. */
+async function fetchBlocking(cfg: FreshchatConfig, fc: FreshchatClient, now: number): Promise<FreshchatBrief> {
+  const start = new Date(now - 30 * DAY);
+  const end = new Date(now);
+  const rows = {} as Record<ReportEvent, Rows>;
+  for (const ev of EVENTS) {
+    rows[ev] = await fc.report(ev, start, end).catch((e) => {
+      if (ev === "Conversation-Agent-Assigned") return []; // optional: owners then come from who replied first
+      throw e;
+    });
+  }
+  return compute(cfg, fc, rows, now);
+}
+
 /**
- * Pulls fresh reports at most every `refreshMs` (snapshot kept in the store,
- * shared by all serverless instances). If a refresh fails, the last snapshot
- * is used while it is under 2 hours old.
+ * The YamaMi chat card. Freshchat prepares reports asynchronously, so this
+ * never waits for them: it starts a report job (kept in the store), checks it
+ * once per page refresh, and keeps showing the last snapshot meanwhile. A new
+ * job starts when the snapshot is older than `refreshMs`. Snapshots under
+ * 2 hours old are shown while a refresh is pending or failing.
  */
 export async function loadFreshchat(cfg: FreshchatConfig, store: Store | null, now: number): Promise<FreshchatBrief> {
-  const snap = store ? await store.get<FreshchatBrief & { key: string }>(SNAPSHOT_KEY).catch(() => null) : null;
+  const fc = createFreshchatClient({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, pollMs: cfg.pollMs });
+  if (!store) return fetchBlocking(cfg, fc, now);
+
   const key = `${cfg.baseUrl}|${cfg.label}|${cfg.filter.channels}|${cfg.filter.groups}|${cfg.targetMs}`;
+  const snap = await store.get<FreshchatBrief & { key: string }>(SNAPSHOT_KEY).catch(() => null);
   const usable = snap && snap.key === key ? snap : null;
   if (usable && now - usable.fetchedAt < cfg.refreshMs) return usable;
-  try {
-    const fresh = await fetchBrief(cfg, now);
-    if (store) await store.set(SNAPSHOT_KEY, { ...fresh, key }).catch(() => {});
-    return fresh;
-  } catch (err) {
+  const fallback = (err: unknown) => {
     if (usable && now - usable.fetchedAt < 2 * 3_600_000) return usable;
     throw err;
+  };
+
+  try {
+    let job = await store.get<Job>(JOB_KEY).catch(() => null);
+    if (!job || job.key !== key || now - job.startedAt > JOB_MAX_AGE) {
+      const start = new Date(now - 30 * DAY);
+      const end = new Date(now);
+      const ids: Job["ids"] = {};
+      for (const ev of EVENTS) {
+        try {
+          ids[ev] = await fc.startReport(ev, start, end);
+        } catch (e) {
+          if (ev !== "Conversation-Agent-Assigned") throw e;
+        }
+      }
+      job = { key, startedAt: now, ids };
+      await store.set(JOB_KEY, job);
+    }
+    const rows = {} as Record<ReportEvent, Rows | null>;
+    await Promise.all(
+      EVENTS.map(async (ev) => {
+        const id = job!.ids[ev];
+        rows[ev] = id ? await fc.reportRows(id).catch((e) => (ev === "Conversation-Agent-Assigned" ? [] : Promise.reject(e))) : [];
+      }),
+    );
+    // Assignments are optional: don't hold the card back for them for long.
+    if (rows["Conversation-Agent-Assigned"] === null && now - job.startedAt > 5 * 60_000) rows["Conversation-Agent-Assigned"] = [];
+    if (EVENTS.some((ev) => rows[ev] === null)) {
+      return fallback(new FreshchatPending("Freshchat is still preparing the chat reports"));
+    }
+    const fresh = await compute(cfg, fc, rows as Record<ReportEvent, Rows>, job.startedAt);
+    await store.set(SNAPSHOT_KEY, { ...fresh, key });
+    await store.del(JOB_KEY);
+    return fresh;
+  } catch (err) {
+    if (err instanceof FreshchatPending) throw err;
+    await store.del(JOB_KEY).catch(() => {}); // start over next time
+    return fallback(err);
   }
 }

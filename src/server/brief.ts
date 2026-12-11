@@ -7,7 +7,7 @@ import { formatBusinessTime } from "@/lib/business-time";
 import { calendlyConfigFromEnv, loadCalendly } from "./calendly";
 import { clickUpConfigFromEnv, loadClickUp } from "./clickup";
 import { crmClientsConfigFromEnv, loadCrmClients } from "./crm";
-import { freshchatConfigFromEnv, loadFreshchat } from "./freshchat";
+import { FreshchatPending, freshchatConfigFromEnv, loadFreshchat } from "./freshchat";
 import { freshdeskConfigFromEnv, loadFreshdesk } from "./freshdesk";
 import { summarizeSupport } from "./freshdesk/adapt";
 import { mapLinkedInCheck } from "./linkedin/adapt";
@@ -173,17 +173,22 @@ export async function buildBrief(now: number, env: Record<string, string | undef
   if (fcCfg) {
     if (!data.sources.some((s) => s.name === "Freshchat")) data.sources = [...data.sources, { name: "Freshchat", t: "", state: "off" }];
     try {
-      const fc = await loadFreshchat(fcCfg, getStore(env), now);
+      // Never wait for Freshchat's reports while building, or on Vercel without a store.
+      const fcStore = getStore(env);
+      if (env.NEXT_PHASE === "phase-production-build" || (!fcStore && env.VERCEL)) throw new FreshchatPending("not during build / no store");
+      const fc = await loadFreshchat(fcCfg, fcStore, now);
       // Live chat card replaces the sample YamaMi card; CDS stays as it is.
       const teams = [...data.support.teams.filter((tm) => tm.label !== "YamaMi support" && tm.label !== fc.team.label), fc.team];
       data.support = { teams, summary: summarizeSupport(teams), offline: data.support.offline.filter((o) => o.label !== "YamaMi support") };
       data.checks = data.checks.map((c) => (c.source === "Freshdesk · YamaMi" ? fc.check : c));
       setSource("Freshchat", { state: "live", t: formatBusinessTime(new Date(fc.fetchedAt)) });
     } catch (err) {
-      console.error("[brief] Freshchat failed:", err instanceof Error ? err.message : err);
+      const pending = err instanceof FreshchatPending;
+      if (!pending) console.error("[brief] Freshchat failed:", err instanceof Error ? err.message : err);
+      const msg = pending ? "Freshchat is preparing the YamaMi chat numbers. They will show here in a few minutes." : failed("Freshchat");
       if (!demo) {
-        data.support.offline = data.support.offline.map((o) => (o.label === "YamaMi support" ? { ...o, text: failed("Freshchat") } : o));
-        setCheck("Freshdesk · YamaMi", { offline: failed("Freshchat") });
+        data.support.offline = data.support.offline.map((o) => (o.label === "YamaMi support" ? { ...o, text: msg } : o));
+        setCheck("Freshdesk · YamaMi", { offline: msg });
       }
       setSource("Freshchat", { state: "error" });
     }
