@@ -57,7 +57,8 @@ export function linkedInConfigFromEnv(env: Record<string, string | undefined> = 
 
 /** Store keys */
 export const LI_TOKEN_KEY = "linkedin:token";
-export const LI_SNAPSHOT_KEY = "linkedin:snapshot";
+// Bump the version when the snapshot's shape changes, so old snapshots are refetched.
+export const LI_SNAPSHOT_KEY = "linkedin:snapshot:v2";
 
 export interface StoredToken {
   accessToken: string;
