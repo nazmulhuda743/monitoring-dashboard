@@ -103,7 +103,9 @@ export function startFakeLinkedIn(port = 0): Promise<{ url: string; server: Serv
         return send(200, { elements: els });
       }
       const shares = raw.match(/shares=List\(([^)]*)\)/)?.[1]?.split(",").map(decodeURIComponent) ?? [];
-      const ugc = [...q.entries()].filter(([k]) => /^ugcPosts\[\d+\]$/.test(k)).map(([, v]) => v);
+      // Like the real API (Rest.li 2.0): "ugcPosts[0]=…" is a 400, lists are List(…).
+      if ([...q.keys()].some((k) => /^ugcPosts\[/.test(k))) return send(400, { message: "Invalid param", errorDetails: { inputErrors: [{ input: { inputPath: { fieldPath: "ugcPosts" } } }] } });
+      const ugc = raw.match(/ugcPosts=List\(([^)]*)\)/)?.[1]?.split(",").map(decodeURIComponent) ?? [];
       const els = [
         ...shares.filter((s) => LI_STATS[s]).map((s) => ({ share: s, totalShareStatistics: LI_STATS[s] })),
         ...ugc.filter((s) => LI_STATS[s]).map((s) => ({ ugcPost: s, totalShareStatistics: LI_STATS[s] })),

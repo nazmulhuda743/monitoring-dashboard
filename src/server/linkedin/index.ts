@@ -58,7 +58,7 @@ async function fetchSummary(cfg: LinkedInConfig, token: StoredToken, now: number
     soft("follower gains", li.followerGainsByWeek(id, dayStart - 2 * DAY - 12 * 7 * DAY, dayStart - 2 * DAY), []),
   ]);
   const posts = allPosts.filter((p) => (p.publishedAt ?? p.createdAt ?? 0) >= now - 60 * DAY);
-  const postStats = posts.length ? await li.postStats(id, posts.map((p) => p.id)) : new Map();
+  const postStats = posts.length ? await soft("post stats", li.postStats(id, posts.map((p) => p.id)), new Map()) : new Map();
   return mapSummary({ page: { id, name: org.name, vanityName: org.vanityName, label: cfg.pageLabel }, followers, posts, postStats, days, weekGains: weekGains.slice(-12), now });
 }
 

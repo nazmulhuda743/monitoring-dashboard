@@ -67,7 +67,7 @@ export function createLinkedInClient(opts: { accessToken: string; apiVersion: st
     });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
-      throw new LinkedInError(`LinkedIn ${res.status} on ${pathAndQuery.split("?")[0]}: ${body.slice(0, 200)}`, res.status);
+      throw new LinkedInError(`LinkedIn ${res.status} on ${pathAndQuery.split("?")[0]}: ${body.slice(0, 600)}`, res.status);
     }
     return (await res.json()) as T;
   }
@@ -106,7 +106,7 @@ export function createLinkedInClient(opts: { accessToken: string; apiVersion: st
         r.elements.forEach((e) => e.share && out.set(e.share, e.totalShareStatistics));
       }
       if (ugc.length) {
-        const r = await get<R>(`${base}&${ugc.map((u, i) => `ugcPosts[${i}]=${enc(u)}`).join("&")}`);
+        const r = await get<R>(`${base}&ugcPosts=List(${ugc.map(enc).join(",")})`); // Rest.li 2.0 list syntax
         r.elements.forEach((e) => e.ugcPost && out.set(e.ugcPost, e.totalShareStatistics));
       }
       return out; // posts with no activity are omitted by LinkedIn → treat as zero
