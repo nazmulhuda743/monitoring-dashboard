@@ -253,7 +253,7 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
   const targetLabel = fmtHM(targetMs);
   const oldest = [...waiting].sort((a, b) => a.lastOpenAt - b.lastOpenAt).slice(0, 3);
   const note = waiting.length
-    ? `${waiting.length} ${waiting.length === 1 ? "chat has" : "chats have"} no reply after ${targetLabel}. Longest wait: ${fmtHM(now - (oldest[0]?.lastOpenAt ?? now))}.`
+    ? `${waiting.length} ${waiting.length === 1 ? "chat has" : "chats have"} no reply after ${targetLabel}. Longest wait: ${agoLabel(now - (oldest[0]?.lastOpenAt ?? now))}.`
     : started.length
       ? `${started.length} new ${started.length === 1 ? "chat" : "chats"} this week. Nobody is waiting for a first reply.`
       : "No new chats this week.";
@@ -330,7 +330,7 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
     });
   }
 
-  const longest = oldest[0] ? fmtHM(now - oldest[0].lastOpenAt) : "";
+  const longest = oldest[0] ? agoLabel(now - oldest[0].lastOpenAt) : "";
   const lead = waiting.length ? "Customers are waiting." : stale.length ? "Answered, with a backlog." : open.length ? "Being handled." : "All caught up.";
   const tone = waiting.length ? "red" : stale.length || !slaOk ? "amber" : "mint";
   const parts = [
