@@ -119,11 +119,12 @@ src/components/dashboard/     one file per page block:
   WaitingSection  02 · ProjectsSection 03 · ClientsSection 04 (renewal runway)
   ContentSection  05 week list / December month grid
   LinkedInSection 06 "<page> on LinkedIn": KPIs, followers/week chart, what's working, post ranking
-  SupportSection 07 · DecisionsSection 08 · EverythingElseSection 09 + closing line
+  SupportSection 07 (Freshdesk; exports SupportTeamCard) · ChatSection 08 "YamaMi chat" (only when
+                  Freshchat is configured, not in demo) · DecisionsSection 08/09 · EverythingElseSection 09/10
 ```
 
 Section anchors (used by nav + scroll-spy): `#top #a-needs #a-waiting
-#a-projects #a-clients #a-content #a-linkedin #a-support #a-decisions #a-else`;
+#a-projects #a-clients #a-content #a-linkedin #a-support #a-chat #a-decisions #a-else`;
 need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
 
 ## Design rules (important — these are what keep it pixel-exact)
@@ -272,8 +273,15 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   default channels = "yamami" (the shared account's YamaMi channels are "Chat
   with YamaMi", "YamaMi Korsow", "YamaMi Virtual Assistant"; the rest is CDS).
   Freshchat's /metrics endpoints answer HTTP 400 on this account.
-  Replaces the "YamaMi support" card + check (source "Freshchat · YamaMi");
-  adds "Freshchat" to Sources.
+  Since 2026-12-17 it is its own section 08 "YamaMi chat" (`data.chat`,
+  `ChatSection`): summary line, open chats (late → no reply → replied →
+  older backlog; channel, age, owner, "Open ↗" conv_url; never customer
+  names), chats by channel (30 d), new chats per day (14 d), and the team
+  card as "Who is answering"; sidebar item with the late count. Decisions and
+  Everything else become 09/10 then. Support team (07) is Freshdesk only.
+  In demo mode the old "YamaMi support" card in 07 is used instead (keeps
+  the design compare unchanged). Check card source "Freshchat · YamaMi";
+  "Freshchat" in Sources.
 - **CRM → Key clients (04)**: the real CRM (checked 2026-12-11) has 36
   accounts with a standard `renewal_date` field, 0 deals, one pipeline. So
   default = "All Accounts" view, `renewal_date` in the next 60 days, value
