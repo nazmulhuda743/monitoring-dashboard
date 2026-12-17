@@ -41,16 +41,13 @@ export async function checkFreshchat(env: Env = process.env, now = Date.now()) {
       } catch {
         /* not JSON */
       }
-      const shape = (v: unknown, depth = 0): unknown =>
-        Array.isArray(v)
-          ? v.slice(0, 2).map((x) => shape(x, depth + 1))
-          : v && typeof v === "object" && depth < 3
-            ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "string" && /^https?:/.test(x) ? "<link>" : shape(x, depth + 1)]))
-            : typeof v === "string" && /^https?:/.test(v)
-              ? "<link>"
-              : typeof v === "string" && v.length > 40
-                ? `${v.slice(0, 40)}…`
-                : v;
+      // Keys and statuses only: every link (signed download URLs!) is redacted at any depth.
+      const shape = (v: unknown, depth = 0): unknown => {
+        if (typeof v === "string") return /^https?:/i.test(v) || v.includes("X-Amz-") ? "<link>" : v.length > 40 ? `${v.slice(0, 40)}…` : v;
+        if (Array.isArray(v)) return depth > 4 ? "[…]" : v.slice(0, 2).map((x) => shape(x, depth + 1));
+        if (v && typeof v === "object") return depth > 4 ? "{…}" : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shape(x, depth + 1)]));
+        return v;
+      };
       reports[event] = { http: res.status, body: body ? shape(body) : text.slice(0, 120) };
     } catch (e) {
       reports[event] = { error: e instanceof Error ? e.message : String(e) };
