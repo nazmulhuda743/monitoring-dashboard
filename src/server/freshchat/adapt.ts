@@ -294,7 +294,9 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
   // ---- extras for the "YamaMi chat" section ----
   const openChats: (ChatOpen & { sortKey: number })[] = openAll.map((c) => {
     const noReply = c.frtMs == null;
-    const late = noReply && now - c.lastOpenAt > targetMs;
+    const older = c.lastOpenAt < weekAgo;
+    // Old backlog is listed on its own, not as a customer waiting right now.
+    const late = noReply && !older && now - c.lastOpenAt > targetMs;
     const o = owner(c);
     return {
       id: c.id,
@@ -302,11 +304,11 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
       opened: `${agoLabel(now - c.lastOpenAt)} ago`,
       noReply,
       late,
-      older: c.lastOpenAt < weekAgo,
+      older,
       owner: o ? names.get(o) : undefined,
       url: c.url,
       // Late (no reply) first, longest wait first; then other open chats; old backlog last.
-      sortKey: (c.lastOpenAt < weekAgo ? 2e13 : 0) + (late ? 0 : noReply ? 1e13 : 1.5e13) + c.lastOpenAt,
+      sortKey: (older ? 2e13 : 0) + (late ? 0 : noReply ? 1e13 : 1.5e13) + c.lastOpenAt,
     };
   });
   openChats.sort((a, b) => a.sortKey - b.sortKey);

@@ -83,7 +83,7 @@ function NavPanel({ onNavigate, className = "" }: { onNavigate?: () => void; cla
   const decisionCount = allDecisions(data.needs, data.pastDecisions, needStatus, postDecision).length;
   const projectCount = data.projectGroups.reduce((n, g) => n + g.items.length, 0);
   const growth = data.offline.linkedin ? null : data.linkedin.page.growthPct;
-  const chatLate = data.chat?.open?.filter((c) => c.late).length ?? 0;
+  const chatLate = data.chat?.open?.filter((c) => c.late && !c.older).length ?? 0;
 
   return (
     <nav

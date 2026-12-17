@@ -89,6 +89,12 @@ describe("buildChatTeam", () => {
       ["c5", false, false, true, "20d ago", "Laura Pimentel"],
     ]);
     expect(extras.open?.[0].url).toBe("https://x.freshchat.com/a/1/inbox/c4");
+    // An old chat nobody answered is backlog, not "late".
+    const old = buildChatTeam({
+      label: "YamaMi support", checkSource: "Freshchat · YamaMi", created: [{ conversation_id: "o1", created_at: ts(NOW - 27 * 24 * H), reopened: "false", channel_name: YM }],
+      firstResponses: [], resolved: [], assigned: [], agentNames: new Map(), filter: { channels: ["yamami"], groups: [] }, targetMs: H, now: NOW,
+    });
+    expect(old.extras.open?.map((c) => [c.noReply, c.late, c.older])).toEqual([[true, false, true]]);
     expect(extras.channels).toEqual([{ name: YM, chats: 5, open: 4 }]);
     expect(extras.daily).toHaveLength(14);
     expect(extras.daily?.reduce((n, d) => n + d.n, 0)).toBe(4); // c5 is 20 days old

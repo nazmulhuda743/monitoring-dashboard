@@ -14,14 +14,17 @@ function state(c: ChatOpen): { color: string; text: string } {
 }
 
 function OpenChats({ chats, target }: { chats: ChatOpen[]; target?: string }) {
-  const late = chats.filter((c) => c.late).length;
+  // Old backlog never counts as waiting (snapshots saved before this rule may still mark it late).
+  const isLate = (c: ChatOpen) => c.late && !c.older;
+  const late = chats.filter(isLate).length;
+  const title = chats.length ? `${chats.length} open · ${late ? `${late} waiting` : "nobody waiting"}` : "No open chats";
   const shown = chats.slice(0, MAX_LIST);
   return (
     <div className="glass flex flex-col gap-3 p-5">
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1.5">
           <Eyebrow color="#8A939D">Open chats</Eyebrow>
-          <span className="text-[16px] font-bold">{late ? `${late} waiting for a reply` : chats.length ? "Nobody is waiting" : "No open chats"}</span>
+          <span className="text-[16px] font-bold">{title}</span>
         </div>
         <Pill tone={late ? "red" : chats.length ? "blue" : "mint"}>{late ? `No reply after ${target ?? "1h"}` : `${chats.length} open`}</Pill>
       </div>
@@ -33,10 +36,10 @@ function OpenChats({ chats, target }: { chats: ChatOpen[]; target?: string }) {
             const st = state(c);
             return (
               <div key={c.id} className="flex items-center gap-3 border-b border-white/6 py-[11px] last:border-b-0">
-                <span className="size-2 flex-none rounded-full" style={{ background: st.color, boxShadow: c.late ? `0 0 10px ${st.color}` : undefined }} />
+                <span className="size-2 flex-none rounded-full" style={{ background: st.color, boxShadow: isLate(c) ? `0 0 10px ${st.color}` : undefined }} />
                 <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
                   <span className="truncate text-[13.5px] font-semibold">{c.channel}</span>
-                  <span className="text-[11.5px] leading-[1.35]" style={{ color: c.late ? T.red.fg : "#8A939D" }}>{st.text}</span>
+                  <span className="text-[11.5px] leading-[1.35]" style={{ color: isLate(c) ? T.red.fg : "#8A939D" }}>{st.text}</span>
                 </div>
                 <span className="hidden flex-none text-right text-[12px] sm:block" style={{ color: c.owner ? "#C9D0D6" : T.amber.fg }}>
                   {c.owner ?? "No owner"}
