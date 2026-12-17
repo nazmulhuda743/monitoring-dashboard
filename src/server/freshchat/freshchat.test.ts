@@ -15,11 +15,11 @@ const H = 3_600_000;
 const ts = (t: number) => new Date(t).toISOString().slice(0, 19).replace("T", " ");
 const YM = "YamaMi WhatsApp";
 
-const CREATED = [
+const CREATED: Record<string, string>[] = [
   { conversation_id: "c1", created_at: ts(NOW - 30 * H), reopened: "false", channel_name: YM, group_name: "Buyers" },
   { conversation_id: "c2", created_at: ts(NOW - 10 * H), reopened: "false", channel_name: YM, group_name: "Buyers" },
   { conversation_id: "c3", created_at: ts(NOW - 0.5 * H), reopened: "false", channel_name: YM, group_name: "Sellers" },
-  { conversation_id: "c4", created_at: ts(NOW - 5 * H), reopened: "false", channel_name: YM, group_name: "Sellers" },
+  { conversation_id: "c4", created_at: ts(NOW - 5 * H), reopened: "false", channel_name: YM, group_name: "Sellers", conv_url: "https://x.freshchat.com/a/1/inbox/c4", user_name: "Private Customer" },
   { conversation_id: "c5", created_at: ts(NOW - 480 * H), reopened: "false", channel_name: YM, group_name: "Buyers" },
   { conversation_id: "c6", created_at: ts(NOW - 2 * H), reopened: "false", channel_name: "CDS Website", group_name: "Support" },
 ];
@@ -75,6 +75,26 @@ describe("buildChatTeam", () => {
       ["Unassigned", 1, 0, "–", 100, "ok", "1 waiting for an owner"],
     ]);
     expect(team.status).toBe("1 person slipping");
+  });
+
+  it("lists open chats (longest without a reply first), channels and new chats per day — no customer names", () => {
+    const { extras } = buildChatTeam({
+      label: "YamaMi support", checkSource: "Freshchat · YamaMi", created: CREATED, firstResponses: FRT, resolved: RESOLVED, assigned: ASSIGNED,
+      agentNames: new Map([["a1", "Laura Pimentel"]]), filter: { channels: ["yamami"], groups: [] }, targetMs: H, now: NOW,
+    });
+    expect(extras.open?.map((c) => [c.id, c.noReply, c.late, c.older, c.opened, c.owner ?? null])).toEqual([
+      ["c4", true, true, false, "5h00 ago", "Mateo Ortiz"],
+      ["c3", true, false, false, "30 min ago", null],
+      ["c2", false, false, false, "10h00 ago", "Mateo Ortiz"],
+      ["c5", false, false, true, "20d ago", "Laura Pimentel"],
+    ]);
+    expect(extras.open?.[0].url).toBe("https://x.freshchat.com/a/1/inbox/c4");
+    expect(extras.channels).toEqual([{ name: YM, chats: 5, open: 4 }]);
+    expect(extras.daily).toHaveLength(14);
+    expect(extras.daily?.reduce((n, d) => n + d.n, 0)).toBe(4); // c5 is 20 days old
+    expect(extras.summary).toMatchObject({ lead: "Customers are waiting.", tone: "red" });
+    expect(extras.summary?.text).toBe("1 chat has had no reply for over 1h00 (longest 5h00). 5 chats in the last 30 days, 4 this week. 33% of this week’s chats got a first reply within 1h00. 1 older chat is still open in Freshchat.");
+    expect(JSON.stringify(extras)).not.toContain("Private Customer");
   });
 
   it("builds the check card", () => {
@@ -188,14 +208,16 @@ describe("buildBrief with Freshchat", () => {
   it("first starts the reports without waiting, then shows the live YamaMi card", async () => {
     const e = env();
     const first = await buildBrief(NOW, e);
-    expect(first.support.offline.find((o) => o.label === "YamaMi support")?.text).toBe(
-      "Freshchat is preparing the YamaMi chat numbers. They will show here in a few minutes.",
-    );
+    expect(first.chat).toEqual({ state: "pending", label: "YamaMi chat", message: "Freshchat is preparing the YamaMi chat numbers. They will show here in a few minutes." });
+    expect(first.support.offline.map((o) => o.label)).toEqual(["CDS support"]);
     expect(posted.slice(-4).map((p) => p.event)).toEqual(["Conversation-Created", "First-Response-Time", "Conversation-Resolved", "Conversation-Agent-Assigned"]);
     expect(posted[posted.length - 4]).toEqual({ start: "2026-11-02T14:00:00.000Z", end: "2026-12-02T14:00:00.000Z", event: "Conversation-Created", format: "csv" });
 
     const d = await buildBrief(NOW + 60_000, e); // next refresh: reports are ready
-    expect(d.support.teams.map((t) => [t.label, t.headline])).toEqual([["YamaMi support", "3 open · 1 waiting"]]);
+    // Its own section; Support team stays Freshdesk only.
+    expect(d.chat).toMatchObject({ state: "live", label: "YamaMi chat", synced: "10:00", target: "1h00", total30: 5 });
+    expect(d.chat?.team?.headline).toBe("3 open · 1 waiting");
+    expect(d.support.teams).toEqual([]);
     expect(d.support.offline.map((o) => o.label)).toEqual(["CDS support"]);
     expect(d.checks.find((c) => c.source === "Freshchat · YamaMi")?.metrics[0]).toEqual({ v: "3", k: "open" });
     expect(d.sources.find((s) => s.name === "Freshchat")).toEqual({ name: "Freshchat", t: "10:00", state: "live" });
@@ -204,7 +226,7 @@ describe("buildBrief with Freshchat", () => {
     const before = posted.length;
     const again = await buildBrief(NOW + 5 * 60_000, e);
     expect(posted.length).toBe(before);
-    expect(again.support.teams[0].headline).toBe("3 open · 1 waiting");
+    expect(again.chat?.team?.headline).toBe("3 open · 1 waiting");
   });
 
   it("overnight: a job checked hours later is still read, and an old snapshot stays up while refreshing", async () => {
@@ -214,13 +236,13 @@ describe("buildBrief with Freshchat", () => {
     const started = posted.length;
     const later = await buildBrief(NOW + 3 * H, e);
     expect(posted.length).toBe(started); // same job, not restarted
-    expect(later.support.teams[0].headline).toBe("3 open · 1 waiting");
+    expect(later.chat?.team?.headline).toBe("3 open · 1 waiting");
 
     // Next morning: snapshot is 10 h old, a new job starts and is still pending → old numbers stay.
     for (const k of Object.keys(polls)) delete polls[k];
     const morning = await buildBrief(NOW + 13 * H, e);
     expect(posted.length).toBe(started + 4);
-    expect(morning.support.teams[0].headline).toBe("3 open · 1 waiting");
+    expect(morning.chat?.team?.headline).toBe("3 open · 1 waiting");
     expect(morning.sources.find((s) => s.name === "Freshchat")).toMatchObject({ state: "live", t: "10:00" }); // shows when the numbers are from
   });
 
@@ -228,7 +250,7 @@ describe("buildBrief with Freshchat", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = await buildBrief(NOW, env("wrong"));
     expect(d.support.teams).toEqual([]);
-    expect(d.support.offline.find((o) => o.label === "YamaMi support")?.text).toBe("Couldn’t reach Freshchat just now. Trying again in a few minutes.");
+    expect(d.chat).toEqual({ state: "error", label: "YamaMi chat", message: "Couldn’t reach Freshchat just now. Trying again in a few minutes." });
     expect(d.sources.find((s) => s.name === "Freshchat")?.state).toBe("error");
     err.mockRestore();
   });

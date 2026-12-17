@@ -3,10 +3,10 @@ import { T } from "@/lib/tones";
 import { Eyebrow, Section, SectionHeader } from "@/components/ui/primitives";
 import { NextBrief } from "./NextBrief";
 
-export function EverythingElseSection({ checks, showMetrics = true }: { checks: Check[]; showMetrics?: boolean }) {
+export function EverythingElseSection({ checks, showMetrics = true, num = "09" }: { checks: Check[]; showMetrics?: boolean; num?: string }) {
   return (
     <Section id="a-else">
-      <SectionHeader num="09" title="Everything else" meta="Checked for you overnight" />
+      <SectionHeader num={num} title="Everything else" meta="Checked for you overnight" />
       <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))" }}>
         {checks.map((c) => {
           const tone = c.offline ? T.grey : c.ok ? T.mint : T.amber;

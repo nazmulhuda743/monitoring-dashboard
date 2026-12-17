@@ -1,5 +1,6 @@
 import { Background } from "@/components/dashboard/Background";
 import { BriefProvider } from "@/components/dashboard/BriefProvider";
+import { ChatSection } from "@/components/dashboard/ChatSection";
 import { ClientsSection } from "@/components/dashboard/ClientsSection";
 import { ContentSection } from "@/components/dashboard/ContentSection";
 import { DecisionsSection } from "@/components/dashboard/DecisionsSection";
@@ -17,6 +18,8 @@ import { getBriefData } from "@/server/brief";
 
 export default async function MorningBrief() {
   const data = await getBriefData();
+  // "YamaMi chat" (Freshchat) is section 08 when configured; the last two move down one.
+  const n = data.chat ? 1 : 0;
   return (
     <BriefProvider data={data}>
       <div id="top" className="relative min-h-screen bg-ink text-fg">
@@ -37,8 +40,9 @@ export default async function MorningBrief() {
               <ContentSection />
               <LinkedInSection />
               <SupportSection support={data.support} />
-              <DecisionsSection />
-              <EverythingElseSection checks={data.checks} />
+              {data.chat && <ChatSection chat={data.chat} num="08" />}
+              <DecisionsSection num={String(8 + n).padStart(2, "0")} />
+              <EverythingElseSection checks={data.checks} num={String(9 + n).padStart(2, "0")} />
             </div>
           </main>
         </div>

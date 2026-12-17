@@ -6,7 +6,7 @@ import { allDecisions } from "@/lib/derive";
 import { Eyebrow } from "@/components/ui/primitives";
 import { useBrief, weekPostsOf } from "./BriefProvider";
 
-const SECTION_IDS = ["a-needs", "a-waiting", "a-projects", "a-clients", "a-content", "a-linkedin", "a-support", "a-decisions", "a-else"];
+const SECTION_IDS = ["a-needs", "a-waiting", "a-projects", "a-clients", "a-content", "a-linkedin", "a-support", "a-chat", "a-decisions", "a-else"];
 
 /** Scroll-spy: which section is currently in the top 30% of the viewport. */
 function useActiveSection() {
@@ -83,6 +83,7 @@ function NavPanel({ onNavigate, className = "" }: { onNavigate?: () => void; cla
   const decisionCount = allDecisions(data.needs, data.pastDecisions, needStatus, postDecision).length;
   const projectCount = data.projectGroups.reduce((n, g) => n + g.items.length, 0);
   const growth = data.offline.linkedin ? null : data.linkedin.page.growthPct;
+  const chatLate = data.chat?.open?.filter((c) => c.late).length ?? 0;
 
   return (
     <nav
@@ -126,6 +127,15 @@ function NavPanel({ onNavigate, className = "" }: { onNavigate?: () => void; cla
         on={cur === "a-linkedin"}
       />
       <NavItem href="#a-support" label="Support team" count={data.demo ? "96%" : sla} countColor="#1FE0A0" on={cur === "a-support"} />
+      {data.chat && (
+        <NavItem
+          href="#a-chat"
+          label={data.chat.label}
+          count={chatLate ? chatLate : data.chat.state === "live" ? "✓" : ""}
+          countColor={chatLate ? "#F26B5E" : "#1FE0A0"}
+          on={cur === "a-chat"}
+        />
+      )}
       <Group>Peace of mind</Group>
       <NavItem href="#a-decisions" label="Decided this week" count={decisionCount || ""} countColor="#6B7480" on={cur === "a-decisions"} />
       <NavItem href="#a-else" label="Everything else" count={elseCount} countColor={elseCount === "✓" ? "#1FE0A0" : "#F5B13D"} on={cur === "a-else"} />

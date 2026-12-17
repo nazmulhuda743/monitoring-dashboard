@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Check, SupportTeam } from "@/data/types";
 import type { Store } from "../store";
-import { buildChatTeam, type ChatFilter } from "./adapt";
+import { buildChatTeam, type ChatExtras, type ChatFilter } from "./adapt";
 import { createFreshchatClient, type ReportEvent } from "./api";
 
 type FreshchatClient = ReturnType<typeof createFreshchatClient>;
@@ -55,6 +55,8 @@ export interface FreshchatBrief {
   team: SupportTeam;
   check: Check;
   fetchedAt: number;
+  /** The "YamaMi chat" section's lists and charts (absent in snapshots saved before it existed). */
+  extras?: ChatExtras;
   /** Row counts and column names per report (no values) — for /api/health. */
   reports?: Record<string, { rows: number; columns: string[] }>;
 }
@@ -87,7 +89,7 @@ interface Job {
 async function compute(cfg: FreshchatConfig, fc: FreshchatClient, rows: Record<ReportEvent, Rows>, now: number): Promise<FreshchatBrief> {
   const agents = await fc.agents().catch(() => []);
   const agentNames = new Map(agents.map((a) => [a.id, [a.first_name, a.last_name].filter(Boolean).join(" ") || a.email || a.id]));
-  const { team, check } = buildChatTeam({
+  const { team, check, extras } = buildChatTeam({
     label: cfg.label,
     checkSource: "Freshchat · YamaMi",
     created: rows["Conversation-Created"],
@@ -100,7 +102,7 @@ async function compute(cfg: FreshchatConfig, fc: FreshchatClient, rows: Record<R
     now,
   });
   const reports = Object.fromEntries(Object.entries(rows).map(([ev, r]) => [ev, { rows: r?.length ?? 0, columns: Object.keys(r?.[0] ?? {}) }]));
-  return { team, check, fetchedAt: now, reports };
+  return { team, check, extras, fetchedAt: now, reports };
 }
 
 /** Without a store (local dev): start the reports and wait for them. */

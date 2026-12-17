@@ -270,6 +270,43 @@ export interface LinkedInSummary {
 }
 
 /** Everything the page renders that comes from an integration. */
+/** One open chat in the "YamaMi chat" section (no customer names: the page has no login). */
+export interface ChatOpen {
+  id: string;
+  channel: string;
+  /** "2h10 ago" */
+  opened: string;
+  /** true = nobody has replied yet. */
+  noReply: boolean;
+  /** No reply and past the first-reply target. */
+  late: boolean;
+  /** (Re)opened 7+ days ago and still open. */
+  older: boolean;
+  owner?: string;
+  url?: string;
+}
+
+/** Section "YamaMi chat" (Freshchat). Absent when Freshchat isn't configured. */
+export interface ChatData {
+  state: "live" | "pending" | "error";
+  /** Shown instead of the numbers while pending / failing. */
+  message?: string;
+  label: string;
+  /** Curaçao time the numbers are from. */
+  synced?: string;
+  /** First-reply target, e.g. "1h00". */
+  target?: string;
+  summary?: { lead: string; text: string; tone: ToneName };
+  team?: SupportTeam;
+  /** Open chats, longest without a reply first. */
+  open?: ChatOpen[];
+  /** Chats per channel, last 30 days. */
+  channels?: { name: string; chats: number; open: number }[];
+  /** New chats per Curaçao day, oldest first (14 days). */
+  daily?: { label: string; date: string; n: number }[];
+  total30?: number;
+}
+
 export interface BriefData {
   needs: Need[];
   waiting: WaitingItem[];
@@ -298,6 +335,8 @@ export interface BriefData {
   pulse: PulseLine[];
   /** Freshchat report shapes (row counts + column names only), shown in /api/health. */
   freshchatReports?: Record<string, { rows: number; columns: string[] }>;
+  /** Section "YamaMi chat"; undefined = Freshchat not configured (YamaMi stays in Support team). */
+  chat?: ChatData;
   /** Which parts have no live data (rendered as "Not connected"). */
   offline: Partial<Record<OfflinePart, string>>;
   /** true = the design's sample data (BRIEF_DEMO=1), for demos and design checks. */

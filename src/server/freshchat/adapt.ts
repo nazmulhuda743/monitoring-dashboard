@@ -16,7 +16,7 @@
  *   reply past the target count as missed; others wait until decided.
  * - "Waiting": open chats with no first reply, past the target.
  */
-import type { Check, SupportAgent, SupportTeam } from "@/data/types";
+import type { ChatData, ChatOpen, Check, SupportAgent, SupportTeam } from "@/data/types";
 import { BUSINESS_TZ } from "@/lib/business-time";
 import { fmtHM } from "../freshdesk/adapt";
 
@@ -91,9 +91,23 @@ interface Conv {
   frtAgent?: string;
   assignee?: string;
   assignedAt: number;
+  channel?: string;
+  url?: string;
 }
 
-export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check: Check; open: number; waiting: number; stale: number } {
+/** What the "YamaMi chat" section adds on top of the team card. */
+export type ChatExtras = Pick<ChatData, "summary" | "open" | "channels" | "daily" | "total30" | "target">;
+
+/** 130 min → "2h10", 3 days → "3d", 20 min → "20 min". */
+function agoLabel(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "just now";
+  const min = Math.round(ms / 60_000);
+  if (min < 60) return `${Math.max(1, min)} min`;
+  if (min < 48 * 60) return fmtHM(ms);
+  return `${Math.floor(min / 1440)}d`;
+}
+
+export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check: Check; open: number; waiting: number; stale: number; extras: ChatExtras } {
   const { label, checkSource, filter, targetMs, now, timeZone = BUSINESS_TZ } = input;
   const names = new Map(input.agentNames);
   const convs = new Map<string, Conv>();
@@ -111,6 +125,9 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
     const c = get(id);
     if (!yes(r.reopened ?? "") && !(c.firstAt <= t)) c.firstAt = t;
     if (!(c.lastOpenAt >= t)) c.lastOpenAt = t;
+    c.channel ||= (r.channel_name ?? "").trim() || undefined;
+    const url = (r.conv_url ?? "").trim();
+    if (/^https:\/\//.test(url)) c.url = url;
   }
   const inScope = (r: Row) => convs.has(convId(r));
   const noteName = (r: Row) => {
@@ -274,5 +291,62 @@ export function buildChatTeam(input: ChatBuildInput): { team: SupportTeam; check
       { v: fmtHM(mean(firstReplies)), k: "1st reply" },
     ],
   };
-  return { team, check, open: open.length, waiting: waiting.length, stale: stale.length };
+  // ---- extras for the "YamaMi chat" section ----
+  const openChats: (ChatOpen & { sortKey: number })[] = openAll.map((c) => {
+    const noReply = c.frtMs == null;
+    const late = noReply && now - c.lastOpenAt > targetMs;
+    const o = owner(c);
+    return {
+      id: c.id,
+      channel: c.channel ?? "Chat",
+      opened: `${agoLabel(now - c.lastOpenAt)} ago`,
+      noReply,
+      late,
+      older: c.lastOpenAt < weekAgo,
+      owner: o ? names.get(o) : undefined,
+      url: c.url,
+      // Late (no reply) first, longest wait first; then other open chats; old backlog last.
+      sortKey: (c.lastOpenAt < weekAgo ? 2e13 : 0) + (late ? 0 : noReply ? 1e13 : 1.5e13) + c.lastOpenAt,
+    };
+  });
+  openChats.sort((a, b) => a.sortKey - b.sortKey);
+
+  const byChannel = new Map<string, { name: string; chats: number; open: number }>();
+  for (const c of all) {
+    const name = c.channel ?? "Other";
+    const g = byChannel.get(name) ?? { name, chats: 0, open: 0 };
+    g.chats++;
+    if (isOpen(c)) g.open++;
+    byChannel.set(name, g);
+  }
+  const daily: { label: string; date: string; n: number }[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const day = now - i * DAY;
+    const key = dayKey(day, timeZone);
+    daily.push({
+      label: new Intl.DateTimeFormat("en-US", { timeZone, weekday: "narrow" }).format(day),
+      date: new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short" }).format(day),
+      n: all.filter((c) => dayKey(c.firstAt, timeZone) === key).length,
+    });
+  }
+
+  const longest = oldest[0] ? fmtHM(now - oldest[0].lastOpenAt) : "";
+  const lead = waiting.length ? "Customers are waiting." : stale.length ? "Answered, with a backlog." : open.length ? "Being handled." : "All caught up.";
+  const tone = waiting.length ? "red" : stale.length || !slaOk ? "amber" : "mint";
+  const parts = [
+    waiting.length ? `${waiting.length} ${waiting.length === 1 ? "chat has" : "chats have"} had no reply for over ${targetLabel} (longest ${longest}).` : "",
+    `${all.length} ${all.length === 1 ? "chat" : "chats"} in the last 30 days, ${started.length} this week.`,
+    sla != null ? `${sla}% of this week’s chats got a first reply within ${targetLabel}.` : "",
+    stale.length ? `${stale.length} older ${stale.length === 1 ? "chat is" : "chats are"} still open in Freshchat.` : "",
+  ].filter(Boolean);
+
+  const extras: ChatExtras = {
+    summary: { lead, text: parts.join(" "), tone },
+    open: openChats.map(({ sortKey: _sortKey, ...c }) => c),
+    channels: [...byChannel.values()].sort((a, b) => b.chats - a.chats),
+    daily,
+    total30: all.length,
+    target: targetLabel,
+  };
+  return { team, check, open: open.length, waiting: waiting.length, stale: stale.length, extras };
 }
