@@ -207,6 +207,23 @@ describe("buildBrief with Freshchat", () => {
     expect(again.support.teams[0].headline).toBe("3 open · 1 waiting");
   });
 
+  it("overnight: a job checked hours later is still read, and an old snapshot stays up while refreshing", async () => {
+    const e = env();
+    for (const k of Object.keys(polls)) delete polls[k];
+    await buildBrief(NOW, e); // starts the reports; nobody opens the page for 3 hours
+    const started = posted.length;
+    const later = await buildBrief(NOW + 3 * H, e);
+    expect(posted.length).toBe(started); // same job, not restarted
+    expect(later.support.teams[0].headline).toBe("3 open · 1 waiting");
+
+    // Next morning: snapshot is 10 h old, a new job starts and is still pending → old numbers stay.
+    for (const k of Object.keys(polls)) delete polls[k];
+    const morning = await buildBrief(NOW + 13 * H, e);
+    expect(posted.length).toBe(started + 4);
+    expect(morning.support.teams[0].headline).toBe("3 open · 1 waiting");
+    expect(morning.sources.find((s) => s.name === "Freshchat")).toMatchObject({ state: "live", t: "10:00" }); // shows when the numbers are from
+  });
+
   it("on a wrong key shows “couldn’t reach Freshchat”", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = await buildBrief(NOW, env("wrong"));

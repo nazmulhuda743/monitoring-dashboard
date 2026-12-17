@@ -260,8 +260,11 @@ need cards also have `#need-0…` (the "Start" button scrolls to `#need-0`).
   zipped): Conversation-Created, First-Response-Time, Conversation-Resolved,
   Conversation-Agent-Assigned (optional), 30 days each, one at a time, plus
   /v2/agents for names. Snapshot in the store, refreshed every
-  `FRESHCHAT_REFRESH_MINUTES` (15); a failing refresh keeps a <2h old
-  snapshot. Rules in `freshchat/adapt.ts`: open = last (re)open after last
+  `FRESHCHAT_REFRESH_MINUTES` (15); a pending or failing refresh keeps showing
+  the last snapshot (≤7 days, its time in Sources); a report job is only
+  restarted after 6h (the page refreshes only on visits, so a 15-min limit
+  restarted it forever overnight). `GET /api/setup/freshchat` = job age +
+  Freshchat's status per report. Rules in `freshchat/adapt.ts`: open = last (re)open after last
   resolve; Within SLA = first reply within `FRESHCHAT_FIRST_REPLY_MINUTES`
   (60), open chats with no reply past it count as missed; "Waiting" = open,
   no reply, past target; owner = last assignee, else first replier. Scope to

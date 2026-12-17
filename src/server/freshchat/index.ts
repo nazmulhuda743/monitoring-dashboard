@@ -63,8 +63,14 @@ const SNAPSHOT_KEY = "freshchat:snapshot:v2";
 const DAY = 86_400_000;
 
 const JOB_KEY = "freshchat:job";
-/** A report job older than this is dropped and started again. */
-const JOB_MAX_AGE = 15 * 60_000;
+/**
+ * A report job older than this is dropped and started again. Long on purpose:
+ * the page only refreshes when someone opens it, so a job may not be checked
+ * again for hours (e.g. overnight) — dropping it sooner meant it never finished.
+ */
+const JOB_MAX_AGE = 6 * 3_600_000;
+/** The last snapshot is shown (with its time in Sources) while a refresh runs or fails. */
+const SNAPSHOT_MAX_AGE = 7 * 86_400_000;
 const REQUIRED = ["Conversation-Created", "First-Response-Time", "Conversation-Resolved"] as const;
 const EVENTS: ReportEvent[] = [...REQUIRED, "Conversation-Agent-Assigned"];
 
@@ -116,7 +122,7 @@ async function fetchBlocking(cfg: FreshchatConfig, fc: FreshchatClient, now: num
  * never waits for them: it starts a report job (kept in the store), checks it
  * once per page refresh, and keeps showing the last snapshot meanwhile. A new
  * job starts when the snapshot is older than `refreshMs`. Snapshots under
- * 2 hours old are shown while a refresh is pending or failing.
+ * 7 days old are shown (with their time) while a refresh is pending or failing.
  */
 export async function loadFreshchat(cfg: FreshchatConfig, store: Store | null, now: number): Promise<FreshchatBrief> {
   const fc = createFreshchatClient({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, pollMs: cfg.pollMs });
@@ -127,7 +133,7 @@ export async function loadFreshchat(cfg: FreshchatConfig, store: Store | null, n
   const usable = snap && snap.key === key ? snap : null;
   if (usable && now - usable.fetchedAt < cfg.refreshMs) return usable;
   const fallback = (err: unknown) => {
-    if (usable && now - usable.fetchedAt < 2 * 3_600_000) return usable;
+    if (usable && now - usable.fetchedAt < SNAPSHOT_MAX_AGE) return usable;
     throw err;
   };
 
