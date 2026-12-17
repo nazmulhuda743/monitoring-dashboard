@@ -126,11 +126,17 @@ async function fetchBlocking(cfg: FreshchatConfig, fc: FreshchatClient, now: num
  * job starts when the snapshot is older than `refreshMs`. Snapshots under
  * 7 days old are shown (with their time) while a refresh is pending or failing.
  */
-export async function loadFreshchat(cfg: FreshchatConfig, store: Store | null, now: number): Promise<FreshchatBrief> {
+export async function loadFreshchat(cfg: FreshchatConfig, store: Store | null, now: number, opts: { readOnly?: boolean } = {}): Promise<FreshchatBrief> {
   const fc = createFreshchatClient({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, pollMs: cfg.pollMs });
+  const key = `${cfg.baseUrl}|${cfg.label}|${cfg.filter.channels}|${cfg.filter.groups}|${cfg.targetMs}`;
+  if (opts.readOnly) {
+    // Page builds: show the last snapshot (so a deploy doesn't blank the section), never start reports.
+    const snap = store ? await store.get<FreshchatBrief & { key: string }>(SNAPSHOT_KEY).catch(() => null) : null;
+    if (snap && snap.key === key && now - snap.fetchedAt < SNAPSHOT_MAX_AGE) return snap;
+    throw new FreshchatPending("no snapshot yet");
+  }
   if (!store) return fetchBlocking(cfg, fc, now);
 
-  const key = `${cfg.baseUrl}|${cfg.label}|${cfg.filter.channels}|${cfg.filter.groups}|${cfg.targetMs}`;
   const snap = await store.get<FreshchatBrief & { key: string }>(SNAPSHOT_KEY).catch(() => null);
   const usable = snap && snap.key === key ? snap : null;
   if (usable && now - usable.fetchedAt < cfg.refreshMs) return usable;

@@ -246,6 +246,21 @@ describe("buildBrief with Freshchat", () => {
     expect(morning.sources.find((s) => s.name === "Freshchat")).toMatchObject({ state: "live", t: "10:00" }); // shows when the numbers are from
   });
 
+  it("a page build shows the last snapshot and never starts reports", async () => {
+    const e = env();
+    const empty = await buildBrief(NOW, { ...e, NEXT_PHASE: "phase-production-build" });
+    expect(empty.chat?.state).toBe("pending");
+    const before = posted.length;
+    for (const k of Object.keys(polls)) delete polls[k];
+    await buildBrief(NOW, e); // a normal refresh starts the reports
+    await buildBrief(NOW + 60_000, e); // …and saves the snapshot
+    const started = posted.length;
+    const built = await buildBrief(NOW + 2 * H, { ...e, NEXT_PHASE: "phase-production-build" });
+    expect(built.chat).toMatchObject({ state: "live", synced: "10:00" });
+    expect(posted.length).toBe(started);
+    expect(started).toBe(before + 4);
+  });
+
   it("on a wrong key shows “couldn’t reach Freshchat”", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = await buildBrief(NOW, env("wrong"));

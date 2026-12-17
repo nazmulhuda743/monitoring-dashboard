@@ -174,10 +174,11 @@ export async function buildBrief(now: number, env: Record<string, string | undef
   if (fcCfg) {
     if (!data.sources.some((s) => s.name === "Freshchat")) data.sources = [...data.sources, { name: "Freshchat", t: "", state: "off" }];
     try {
-      // Never wait for Freshchat's reports while building, or on Vercel without a store.
+      // Never wait for Freshchat's reports while building (use the last snapshot), or on Vercel without a store.
       const fcStore = getStore(env);
-      if (env.NEXT_PHASE === "phase-production-build" || (!fcStore && env.VERCEL)) throw new FreshchatPending("not during build / no store");
-      const fc = await loadFreshchat(fcCfg, fcStore, now);
+      const building = env.NEXT_PHASE === "phase-production-build";
+      if (!fcStore && (env.VERCEL || building)) throw new FreshchatPending("no store");
+      const fc = await loadFreshchat(fcCfg, fcStore, now, { readOnly: building });
       const synced = formatBusinessTime(new Date(fc.fetchedAt));
       if (demo) {
         // Demo: the live chat card replaces the sample YamaMi card in Support team.
