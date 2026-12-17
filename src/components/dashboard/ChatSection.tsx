@@ -132,10 +132,15 @@ export function ChatSection({ chat, num }: { chat: ChatData; num: string }) {
               <strong className="font-semibold" style={{ color: T[chat.summary.tone].fg }}>{chat.summary.lead}</strong> {chat.summary.text}
             </p>
           )}
-          <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,340px),1fr))" }}>
-            <OpenChats chats={chat.open ?? []} target={chat.target} />
-            <Volume chat={chat} />
-          </div>
+          {chat.open ? (
+            <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,340px),1fr))" }}>
+              <OpenChats chats={chat.open} target={chat.target} />
+              <Volume chat={chat} />
+            </div>
+          ) : (
+            // Snapshot saved before these lists existed: say so rather than show zeros.
+            <NotConnected label="Updating" text="The list of open chats and the channel charts will show after the next Freshchat refresh (within 15 minutes)." />
+          )}
           {chat.team && <SupportTeamCard tm={{ ...chat.team, label: "Who is answering" }} />}
         </>
       )}
